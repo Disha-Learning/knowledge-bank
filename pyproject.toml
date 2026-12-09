@@ -1,0 +1,19 @@
+[project]
+name = "knowledge-bank"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi[standard]>=0.165.0",
+    "langchain>=1.5.2",
+    "langchain-google-genai>=4.5.3",
+    "psycopg[binary]>=3.3.9",
+    "pydantic-settings>=2.16.3",
+    "pymupdf>=2.2",
+    "pymupdf-layout>=2.2",
+    "pymupdf4llm>=2.2",
+    "sqlalchemy[asyncio]>=2.1.9",
+    "uvicorn>=0.54.0",
+]
