@@ -2,29 +2,21 @@ import logging
 import time
 
 from fastapi import HTTPException, status
+from sqlalchemy import select
 
-from app.schemas import AskAIRequest, AskAIResponse, GlobalResponse
+from app.db import AsyncSessionLocal
+from app.models import Chapter, Question as QuestionModel
+from app.schemas import (
+    GenerateQuestionsRequest,
+    GenerateQuestionsResponse,
+    GetQuestionsRequest,
+    GlobalResponse,
+    QuestionOut,
+    QuestionSet,
+)
 from app.services import chapters_service, chat_agent
 
 logger = logging.getLogger(__name__)
-
-# Tracks the last chapter injected per in-memory LangGraph session so we only
-# resend <chapter> text on the first turn or when the user switches chapters.
-_session_chapters: dict[str, int] = {}
-
-
-def _extract_message_text(message: object) -> str:
-    content = getattr(message, "content", "")
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        parts = [
-            block.get("text", "")
-            for block in content
-            if isinstance(block, dict) and block.get("type") == "text"
-        ]
-        return "".join(parts)
-    return str(content)
 
 
 def _extract_token_usage(
@@ -53,52 +45,62 @@ def _extract_token_usage(
     return input_total, output_total, cached_total, grand_total
 
 
-async def ask(req: AskAIRequest) -> GlobalResponse[AskAIResponse]:
-    """Send a user turn to the tutor agent and return reply with usage metrics."""
+async def generate(req: GenerateQuestionsRequest) -> GlobalResponse[GenerateQuestionsResponse]:
+    """Generate structured questions for a chapter, save them, and return usage metrics."""
     started_at = time.perf_counter()
-    prompt = req.input.strip()
-    if not prompt:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Prompt cannot be empty.")
 
-    config = {"configurable": {"thread_id": req.session_id}}
-    snapshot = await chat_agent.agent.aget_state(config)
-    existing_messages = snapshot.values.get("messages", []) if snapshot else []
-    prev_count = len(existing_messages)
-    needs_chapter = prev_count == 0 or _session_chapters.get(req.session_id) != req.chapter_id
-
-    if needs_chapter:
-        chapter_text = await chapters_service.get_chapter_text(req.chapter_id)
-        if not chapter_text.strip():
-            raise HTTPException(
-                status.HTTP_404_NOT_FOUND,
-                f"No readable content found for chapter {req.chapter_id}.",
-            )
-        user_content = f"<chapter>\n{chapter_text}\n</chapter>\n\n{prompt}"
-    else:
-        user_content = prompt
+    chapter_text = await chapters_service.get_chapter_text(req.chapter_id)
+    if not chapter_text.strip():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"No readable content found for chapter {req.chapter_id}.")
+    user_content = f"<chapter>\n{chapter_text}\n</chapter>\n\n"
 
     try:
         result = await chat_agent.agent.ainvoke(
-            {"messages": [{"role": "user", "content": user_content}]},
-            config=config,
+            {"messages": [{"role": "user", "content": user_content}]}
         )
     except Exception as exc:
-        logger.exception("AI agent invocation failed for session %s", req.session_id)
+        logger.exception("AI agent invocation failed for chapter %s", req.chapter_id)
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY,
             f"AI request failed: {exc}",
         ) from exc
 
-    _session_chapters[req.session_id] = req.chapter_id
     all_messages = result.get("messages") or []
-    turn_messages = all_messages[prev_count:] if len(all_messages) > prev_count else all_messages[-1:]
-    reply = _extract_message_text(all_messages[-1]) if all_messages else ""
+    turn_messages = all_messages[-1:]
+    structured_response: QuestionSet | None = result.get("structured_response")
+    if structured_response is None:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            "AI agent did not return a structured response.",
+        )
+
     input_tokens, output_tokens, cached_tokens, total_tokens = _extract_token_usage(turn_messages)
     elapsed_ms = round((time.perf_counter() - started_at) * 1000)
 
+    for q in structured_response.questions:
+        if q.question:
+            q.question = q.question.replace("\x00", "")
+        if q.answer:
+            q.answer = q.answer.replace("\x00", "")
+
+    if structured_response.questions:
+        async with AsyncSessionLocal() as s, s.begin():
+            s.add_all(
+                [
+                    QuestionModel(
+                        chapter_id=req.chapter_id,
+                        difficulty=q.difficulty,
+                        type=q.type,
+                        question=q.question,
+                        answer=q.answer,
+                    )
+                    for q in structured_response.questions
+                ]
+            )
+
     return GlobalResponse(
-        data=AskAIResponse(
-            answer=reply,
+        data=GenerateQuestionsResponse(
+            questions=structured_response.questions,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             cached_tokens=cached_tokens,
@@ -106,3 +108,27 @@ async def ask(req: AskAIRequest) -> GlobalResponse[AskAIResponse]:
             response_time_ms=elapsed_ms,
         )
     )
+
+
+async def get_questions(params: GetQuestionsRequest) -> GlobalResponse[list[QuestionOut]]:
+    """Return saved questions filtered by chapter, book, difficulty, or type."""
+    async with AsyncSessionLocal() as s:
+        stmt = select(QuestionModel).where(QuestionModel.is_active.is_(True))
+
+        if params.chapter_id is not None:
+            stmt = stmt.where(QuestionModel.chapter_id == params.chapter_id)
+        if params.book_id is not None:
+            stmt = stmt.join(Chapter, QuestionModel.chapter_id == Chapter.id).where(
+                Chapter.is_active.is_(True),
+                Chapter.book_id == params.book_id,
+            )
+        if params.difficulty is not None:
+            stmt = stmt.where(QuestionModel.difficulty == params.difficulty)
+        if params.type is not None:
+            stmt = stmt.where(QuestionModel.type == params.type)
+
+        offset = max(params.page - 1, 0) * params.size
+        stmt = stmt.order_by(QuestionModel.id.desc()).limit(params.size).offset(offset)
+
+        questions = (await s.scalars(stmt)).all()
+        return GlobalResponse(data=questions)

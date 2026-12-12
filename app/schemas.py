@@ -2,6 +2,8 @@ from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict
 
+from app.enums import QuestionDifficulty, QuestionType
+
 ### base 
 
 T = TypeVar("T")
@@ -51,13 +53,21 @@ class ChapterOut(BaseModel):
     
 ### questions
 
-class AskAIRequest(BaseModel):
-    input: str
-    session_id: str
+class Question(BaseModel):
+    difficulty: QuestionDifficulty
+    type: QuestionType
+    question: str
+    answer: str 
+    
+class QuestionSet(BaseModel):
+    questions: list[Question]
+
+
+class GenerateQuestionsRequest(BaseModel):
     chapter_id: int
 
-class AskAIResponse(BaseModel):
-    answer: str
+
+class GenerateQuestionsResponse(QuestionSet):
     input_tokens: int | None = None
     output_tokens: int | None = None
     cached_tokens: int | None = None
@@ -66,5 +76,19 @@ class AskAIResponse(BaseModel):
     
 class QuestionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    
-    text: str
+
+    id: int
+    chapter_id: int
+    difficulty: QuestionDifficulty
+    type: QuestionType
+    question: str
+    answer: str
+
+
+class GetQuestionsRequest(BaseModel):
+    page: int = 1
+    size: int = 20
+    chapter_id: int | None = None
+    book_id: int | None = None
+    difficulty: QuestionDifficulty | None = None
+    type: QuestionType | None = None

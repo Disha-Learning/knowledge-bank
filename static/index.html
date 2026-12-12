@@ -2,319 +2,331 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Knowledge Bank — Test Builder</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Disha Learning Knowledge Bank</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/styles.css?v=8" />
+    <link rel="stylesheet" href="/static/styles.css?v=19" />
   </head>
   <body>
-    <div class="app-shell">
-      <div id="sidebarBackdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
+    <div id="kbRoot" class="kb" data-theme="light">
+      <!-- Top Bar -->
+      <header class="top noprint">
+        <button id="brandBtn" type="button" class="brand" aria-label="Go to Question Bank">
+          <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="6" fill="#0B5D46"></rect>
+            <path
+              d="M8 9h6a3 3 0 0 1 2 1 3 3 0 0 1 2-1h6v13h-6a3 3 0 0 0-2 1 3 3 0 0 0-2-1H8zM16 10v13"
+              fill="none"
+              stroke="#FFFFFF"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            ></path>
+          </svg>
+          <span class="wide">Disha Learning<span class="brand-sub"> · Knowledge Bank</span></span>
+          <span class="short">Knowledge Bank</span>
+        </button>
 
-      <!-- Sidebar -->
-      <aside id="sidebar" class="sidebar" aria-label="Workspace sidebar">
-        <div class="sidebar-top">
-          <div class="brand">
-            <span class="brand-mark" aria-hidden="true">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-              </svg>
-            </span>
-            <span class="brand-name">Knowledge Bank</span>
-          </div>
-          <button
-            id="collapseSidebarBtn"
-            type="button"
-            class="icon-btn"
-            title="Close sidebar"
-            aria-label="Close sidebar"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
-        </div>
-
-        <div class="sidebar-action-row">
-          <button id="newChatBtn" type="button" class="new-chat-btn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            <span>New session</span>
-          </button>
-          <button id="openIngestSidebarBtn" type="button" class="upload-pill-btn" title="Upload textbook PDF">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="17 8 12 3 7 8" />
-              <line x1="12" y1="3" x2="12" y2="15" />
-            </svg>
-            <span>PDF</span>
-          </button>
-        </div>
-
-        <div class="sidebar-scroll">
-          <section class="sidebar-section">
-            <div class="section-header">
-              <span>Sessions</span>
-            </div>
-            <div id="threadList" class="thread-list"></div>
-          </section>
-
-          <section class="sidebar-section">
-            <div class="section-header">
-              <span>Library</span>
-              <button
-                id="refreshBooksBtn"
-                type="button"
-                class="mini-icon-btn"
-                title="Refresh books"
-                aria-label="Refresh books"
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="23 4 23 10 17 10" />
-                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                </svg>
-              </button>
-            </div>
-            <div id="booksContainer" class="library-list"></div>
-          </section>
-
-          <section id="chaptersSection" class="sidebar-section hidden">
-            <div class="section-header">
-              <span>Chapters</span>
-              <span id="chaptersLoadingLabel" class="section-sub hidden">Loading…</span>
-            </div>
-            <div id="chaptersContainer" class="library-list"></div>
-          </section>
-        </div>
-
-        <div class="sidebar-footer">
-          <button id="themeToggleBtn" type="button" class="theme-toggle">
-            <span id="themeIcon">☾</span>
-            <span id="themeLabel">Dark mode</span>
-          </button>
-          <span class="api-tag">API :8000</span>
-        </div>
-      </aside>
-
-      <!-- Main Workspace -->
-      <main class="chat-main">
-        <header class="chat-header">
-          <div class="chat-header-left">
-            <button
-              id="expandSidebarBtn"
-              type="button"
-              class="icon-btn"
-              title="Open menu"
-              aria-label="Open menu"
+        <nav class="nav" aria-label="Main">
+          <button id="tabBankBtn" type="button" class="link" aria-current="page">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
             >
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="3" y1="6" x2="21" y2="6" />
-                <line x1="3" y1="12" x2="21" y2="12" />
-                <line x1="3" y1="18" x2="21" y2="18" />
-              </svg>
-            </button>
-            <div class="header-breadcrumb">
-              <span id="headerThreadTitle" class="header-thread-title truncate">New test session</span>
-              <span id="headerContextChip" class="header-context-chip truncate hidden"></span>
+              <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"></path>
+            </svg>
+            <span>Question Bank</span>
+          </button>
+          <button id="tabUploadBtn" type="button" class="link" aria-current="false">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path>
+            </svg>
+            <span>Upload Textbook</span>
+          </button>
+        </nav>
+
+        <button
+          id="themeToggleBtn"
+          type="button"
+          class="theme"
+          aria-label="Dark Mode"
+          title="Dark Mode"
+        >
+          <svg
+            id="themeMoonIcon"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"></path>
+          </svg>
+          <svg
+            id="themeSunIcon"
+            class="hidden"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+          </svg>
+        </button>
+      </header>
+
+      <!-- Main Area -->
+      <main class="main">
+        <!-- View 1: Upload Textbook -->
+        <section id="uploadView" class="upload-view hidden" aria-label="Upload Textbook PDF">
+          <div class="col upload-container">
+            <div>
+              <h1 class="upload-title">Upload Textbook PDF</h1>
+              <p class="upload-subtitle">Questions are created for every chapter after the upload.</p>
             </div>
-          </div>
 
-          <div class="chat-header-right">
-            <button id="headerReaderBtn" type="button" class="header-pill-btn hidden">
-              Read chapter
-            </button>
-          </div>
-        </header>
+            <form id="ingestForm" class="panel pad col" aria-label="Upload form" novalidate>
+              <label id="pdfDropzone" class="dropzone" for="pdfFileInput">
+                <strong id="dropzoneTitle">Drag a PDF here, or choose a file</strong>
+                <input
+                  id="pdfFileInput"
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  class="dropzone-input"
+                />
+                <span id="dropzoneSub" class="dropzone-sub">PDF files only</span>
+              </label>
 
-        <div id="chatScroll" class="chat-scroll">
-          <div id="welcomeView" class="welcome-wrap">
-            <div class="welcome-badge">Test &amp; Question Builder</div>
-            <h1 id="welcomeTitle" class="welcome-title">Build chapter tests directly from your textbooks</h1>
-            <p class="welcome-subtitle">
-              Select a book and chapter, inspect the extracted source text, and generate custom
-              tests, MCQs, or practice papers.
-            </p>
-            <div id="starterGrid" class="starter-grid"></div>
-          </div>
+              <label class="field" for="bookNameInput">
+                Textbook Name *
+                <input
+                  id="bookNameInput"
+                  type="text"
+                  maxlength="50"
+                  required
+                  placeholder="For example, Science Class 8"
+                />
+              </label>
 
-          <div id="messageColumn" class="message-column hidden"></div>
-        </div>
+              <label class="field" for="bookSubjectInput">
+                Subject (optional)
+                <input id="bookSubjectInput" type="text" maxlength="50" />
+              </label>
 
-        <div class="composer-dock">
-          <div class="composer-card">
-            <textarea
-              id="composerInput"
-              rows="1"
-              placeholder="Describe the test you want (e.g. 10 MCQs or hard problems)..."
-              aria-label="Message input"
-            ></textarea>
+              <label class="field" for="bookGradeInput">
+                Class / Grade (optional)
+                <input id="bookGradeInput" type="number" min="1" max="12" placeholder="1 to 12" />
+              </label>
 
-            <div class="composer-toolbar">
-              <div class="composer-pills">
-                <button
-                  id="composerUploadBtn"
-                  type="button"
-                  class="composer-icon-pill"
-                  title="Upload textbook PDF"
-                  aria-label="Upload textbook PDF"
-                >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                </button>
-
-                <select id="bookSelect" class="composer-select" aria-label="Select book">
-                  <option value="">All books</option>
-                </select>
-
-                <select id="chapterSelect" class="composer-select" aria-label="Select chapter" disabled>
-                  <option value="">No chapters</option>
-                </select>
-
-                <select id="modeSelect" class="composer-select" aria-label="Test format">
-                  <option value="chat">Custom test</option>
-                  <option value="questions">10 Questions</option>
-                  <option value="mcq">MCQ Test</option>
-                </select>
+              <div id="ingestError" class="alert-error hidden" role="alert">
+                Please choose a PDF and enter the textbook name.
               </div>
 
-              <button
-                id="sendBtn"
-                type="button"
-                class="send-btn"
-                disabled
-                aria-label="Send message"
-                title="Send (Enter)"
+              <div class="actions">
+                <button id="submitIngestBtn" type="submit" class="btn primary">
+                  Upload &amp; Generate
+                </button>
+                <button id="cancelUploadBtn" type="button" class="btn">Cancel</button>
+              </div>
+            </form>
+
+            <section id="uploadProgressPanel" class="panel pad col hidden" role="status">
+              <div class="progress-head">
+                <span id="uploadProgressLabel" class="progress-title">Starting upload…</span>
+                <span id="uploadProgressPercent" class="progress-pct">0%</span>
+              </div>
+              <div
+                id="uploadProgressBar"
+                class="progress-track"
+                role="progressbar"
+                aria-label="Upload progress"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="12" y1="19" x2="12" y2="5" />
-                  <polyline points="5 12 12 5 19 12" />
-                </svg>
+                <div id="uploadProgressFill" class="progress-fill" style="width: 8%"></div>
+              </div>
+              <div id="uploadStepsList" class="col step-list"></div>
+              <p class="upload-wait-note">Keep this page open until it finishes.</p>
+            </section>
+          </div>
+        </section>
+
+        <!-- View 2: Question Bank -->
+        <section id="bankView" class="work" aria-label="Question Bank">
+          <!-- Left Column: Filters -->
+          <div class="col noprint">
+            <section class="panel pad col" aria-label="Filters">
+              <h2 class="panel-heading">Filters</h2>
+
+              <label class="field" for="qbBookSelect">
+                Textbook
+                <select id="qbBookSelect">
+                  <option value="">All textbooks</option>
+                </select>
+              </label>
+
+              <label class="field" for="qbChapterSelect">
+                Chapter
+                <select id="qbChapterSelect">
+                  <option value="">All chapters</option>
+                </select>
+              </label>
+
+              <button id="readChapterBtn" type="button" class="btn hidden">
+                Read Chapter Text
+              </button>
+
+              <button id="generateChapterBtn" type="button" class="btn primary hidden">
+                Generate Questions
+              </button>
+
+              <label class="field" for="qbDifficultySelect">
+                Difficulty
+                <select id="qbDifficultySelect">
+                  <option value="">Any difficulty</option>
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                  <option value="hard">Hard</option>
+                </select>
+              </label>
+
+              <label class="field" for="qbTypeSelect">
+                Question Type
+                <select id="qbTypeSelect">
+                  <option value="">Any type</option>
+                  <option value="mcq">Multiple Choice</option>
+                  <option value="short_answer">Short Answer</option>
+                  <option value="long_answer">Long Answer</option>
+                </select>
+              </label>
+
+              <button id="qbClearFiltersBtn" type="button" class="btn hidden">
+                Reset All Filters
+              </button>
+            </section>
+          </div>
+
+          <!-- Right Column: Question List & Status Banners -->
+          <div class="col">
+            <div id="booksErrorBanner" class="notice-error hidden" role="alert"></div>
+
+            <div id="uploadNoticeBanner" class="notice-success hidden" role="status"></div>
+
+            <div id="chapterErrorBanner" class="notice-error hidden" role="alert">
+              <span id="chapterErrorText"></span>
+              <button id="retryGenerateBtn" type="button" class="btn">Try Again</button>
+            </div>
+
+            <div id="generatingPanel" class="panel pad col hidden" role="status">
+              <div class="loading-row">
+                <span class="smooth-spinner" aria-hidden="true"></span>
+                <div>
+                  <h2 class="loading-heading">Writing your questions…</h2>
+                  <p class="loading-sub">Creating multiple-choice, short-answer, and long-answer questions from this chapter.</p>
+                </div>
+              </div>
+              <div
+                class="progress-track"
+                role="progressbar"
+                aria-label="Generating questions"
+                aria-valuetext="Generating questions"
+              >
+                <div class="progress-indeterminate"></div>
+              </div>
+            </div>
+
+            <div id="emptyBankPanel" class="panel empty-panel hidden">
+              <h2 class="panel-heading">No questions yet</h2>
+              <p class="empty-sub">Upload a textbook and its questions will appear here.</p>
+              <button id="emptyUploadBtn" type="button" class="btn primary">
+                Upload Textbook PDF
               </button>
             </div>
-          </div>
-          <p id="composerHint" class="composer-hint hidden" role="status"></p>
-          <p class="composer-footnote">
-            Enter to send · Shift+Enter for new line
-          </p>
-        </div>
-      </main>
 
-      <!-- Right Chapter Reader Panel -->
-      <section id="artifactPane" class="artifact-pane hidden" aria-label="Chapter reader">
-        <header class="artifact-header">
-          <div class="artifact-title-group">
-            <span class="artifact-icon" aria-hidden="true">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="16" y1="13" x2="8" y2="13" />
-                <line x1="16" y1="17" x2="8" y2="17" />
-              </svg>
-            </span>
-            <div class="artifact-titles">
-              <h2 id="artifactTitle" class="truncate">Chapter</h2>
-              <span id="artifactMeta" class="artifact-meta"></span>
+            <div id="chapterUsagePanel" class="panel hidden noprint" aria-label="Token usage by chapter"></div>
+
+            <div id="questionBankPanel" class="panel hidden">
+              <div class="pad list-header">
+                <div>
+                  <h1 class="panel-heading">Question Bank</h1>
+                  <div id="qbCountLabel" class="count-label">0 questions</div>
+                </div>
+                <div class="actions noprint">
+                  <button id="qbToggleAnswersBtn" type="button" class="btn">
+                    Show All Answers
+                  </button>
+                  <button id="qbPrintBtn" type="button" class="btn">Print</button>
+                  <button id="qbCopyBtn" type="button" class="btn">Copy All</button>
+                  <button id="qbRefreshBtn" type="button" class="btn">Refresh</button>
+                </div>
+              </div>
+
+              <div id="questionSummaryBar" class="summary-bar hidden"></div>
+
+              <div id="questionBankList"></div>
+            </div>
+
+            <div id="qbPagination" class="pagination noprint hidden">
+              <button id="qbPrevBtn" type="button" class="btn" disabled>Previous Page</button>
+              <span id="qbPageLabel" class="page-label">Page 1</span>
+              <button id="qbNextBtn" type="button" class="btn" disabled>Next Page</button>
             </div>
           </div>
-          <div class="artifact-actions">
-            <button id="artifactQuizBtn" type="button" class="artifact-action-pill">
-              Quiz me
-            </button>
-            <button id="artifactCopyBtn" type="button" class="icon-btn" title="Copy chapter text" aria-label="Copy chapter text">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-              </svg>
-            </button>
-            <button id="artifactCloseBtn" type="button" class="icon-btn" title="Close reader" aria-label="Close reader">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
+        </section>
+      </main>
+
+      <footer class="foot noprint">Disha Learning · Knowledge Bank</footer>
+
+      <!-- Chapter Reader Slide-Over Drawer -->
+      <div id="readerOverlay" class="reader-backdrop hidden">
+        <aside id="artifactPane" class="reader-drawer" role="dialog" aria-modal="true" aria-label="Chapter reader">
+          <div class="reader-header">
+            <div>
+              <h2 id="artifactTitle" class="reader-title">Chapter Title</h2>
+              <div id="artifactMeta" class="reader-meta">Chapter</div>
+            </div>
+            <div class="reader-actions">
+              <button id="artifactCopyBtn" type="button" class="btn">Copy</button>
+              <button id="artifactCloseBtn" type="button" class="btn">Close</button>
+            </div>
           </div>
-        </header>
-        <div id="artifactBody" class="artifact-body"></div>
-      </section>
-    </div>
-
-    <!-- Ingest PDF Modal -->
-    <div id="ingestModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ingestTitle">
-      <div class="modal-card">
-        <div class="modal-header">
-          <div>
-            <h2 id="ingestTitle">Upload textbook PDF</h2>
-            <p class="modal-subtitle">
-              Extracts chapters and text chunks via <code>POST /books/ingest</code>.
-            </p>
-          </div>
-          <button id="closeModalBtn" type="button" class="icon-btn" aria-label="Close modal">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
-        </div>
-
-        <form id="ingestForm" class="modal-form">
-          <label class="dropzone" for="pdfFileInput">
-            <input id="pdfFileInput" type="file" accept="application/pdf,.pdf" />
-            <span class="dropzone-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
-            </span>
-            <span id="dropzoneTitle" class="dropzone-title">Choose a PDF file to upload</span>
-            <span id="dropzoneSub" class="dropzone-sub">
-              Must be a text-layer PDF (not scanned images)
-            </span>
-          </label>
-
-          <div class="field-grid">
-            <label class="field">
-              <span>Book name *</span>
-              <input
-                id="bookNameInput"
-                type="text"
-                maxlength="50"
-                placeholder="e.g. NCERT Class 9 Maths"
-                required
-              />
-            </label>
-            <label class="field">
-              <span>Subject</span>
-              <input id="bookSubjectInput" type="text" maxlength="50" placeholder="e.g. Mathematics" />
-            </label>
-            <label class="field">
-              <span>Grade</span>
-              <input id="bookGradeInput" type="number" min="1" max="12" placeholder="e.g. 9" />
-            </label>
-          </div>
-
-          <div id="ingestError" class="form-error hidden"></div>
-          <div id="ingestSuccess" class="ingest-success hidden"></div>
-
-          <div class="modal-actions">
-            <button id="cancelModalBtn" type="button" class="btn-secondary">Cancel</button>
-            <button id="submitIngestBtn" type="submit" class="btn-primary">Ingest book</button>
-          </div>
-        </form>
+          <div id="artifactBody" class="reader-body"></div>
+        </aside>
       </div>
     </div>
 
-    <script src="/static/app.js?v=8" defer></script>
+    <script src="/static/app.js?v=20"></script>
   </body>
 </html>

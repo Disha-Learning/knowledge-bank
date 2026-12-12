@@ -1,90 +1,54 @@
-const THREADS_KEY = 'kb_threads_v1';
 const THEME_KEY = 'kb_theme_v1';
-const MOBILE_BREAKPOINT = 900;
-
-const STARTER_PROMPTS = [
-  {
-    label: '10 mixed practice questions',
-    prompt: 'Generate 10 practice questions across easy, medium, and hard difficulty from this chapter.',
-    mode: 'questions',
-  },
-  {
-    label: '5-question MCQ test',
-    prompt: 'Create 5 multiple-choice questions (A-D) testing the core ideas in this chapter.',
-    mode: 'mcq',
-  },
-  {
-    label: 'Hard short-answer test',
-    prompt: 'Generate 5 challenging short-answer and application questions from this chapter.',
-    mode: 'chat',
-  },
-];
-
-function isMobileViewport() {
-  return window.innerWidth <= MOBILE_BREAKPOINT;
-}
+const QB_PAGE_SIZE = 20;
 
 const state = {
   theme: localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light',
-  sidebarOpen: !isMobileViewport(),
-  threads: loadThreads(),
-  activeThreadId: null,
+  view: 'bank', // 'bank' | 'upload'
   books: [],
   booksLoading: false,
   booksError: null,
   chaptersByBook: {},
   chaptersLoading: false,
-  mode: 'chat',
-  sending: false,
+  bankLoading: false,
+  bankError: null,
+  bankItems: [],
+  bankPage: 1,
+  openAnswers: {},
+  qbFilters: {
+    bookId: '',
+    chapterId: '',
+    difficulty: '',
+    type: '',
+  },
+  generating: false,
+  generateError: null,
+  failedChapter: null,
+  copiedAll: false,
+  uploadNotice: '',
+  uploadBusy: false,
+  uploadSteps: [],
+  pickedFile: null,
+  readerOpen: false,
   readerChapter: null,
   readerContent: '',
-  pickedFile: null,
+  readerLoading: false,
+  readerError: null,
+  readerCopied: false,
+  generationBatch: [],
 };
 
-state.activeThreadId = state.threads[0].id;
-
 const el = {
-  sidebar: document.getElementById('sidebar'),
-  sidebarBackdrop: document.getElementById('sidebarBackdrop'),
-  collapseSidebarBtn: document.getElementById('collapseSidebarBtn'),
-  expandSidebarBtn: document.getElementById('expandSidebarBtn'),
-  newChatBtn: document.getElementById('newChatBtn'),
-  openIngestSidebarBtn: document.getElementById('openIngestSidebarBtn'),
-  threadList: document.getElementById('threadList'),
-  refreshBooksBtn: document.getElementById('refreshBooksBtn'),
-  booksContainer: document.getElementById('booksContainer'),
-  chaptersSection: document.getElementById('chaptersSection'),
-  chaptersLoadingLabel: document.getElementById('chaptersLoadingLabel'),
-  chaptersContainer: document.getElementById('chaptersContainer'),
+  kbRoot: document.getElementById('kbRoot'),
+  brandBtn: document.getElementById('brandBtn'),
+  tabBankBtn: document.getElementById('tabBankBtn'),
+  tabUploadBtn: document.getElementById('tabUploadBtn'),
   themeToggleBtn: document.getElementById('themeToggleBtn'),
-  themeIcon: document.getElementById('themeIcon'),
-  themeLabel: document.getElementById('themeLabel'),
-  headerThreadTitle: document.getElementById('headerThreadTitle'),
-  headerContextChip: document.getElementById('headerContextChip'),
-  headerReaderBtn: document.getElementById('headerReaderBtn'),
-  chatScroll: document.getElementById('chatScroll'),
-  welcomeView: document.getElementById('welcomeView'),
-  welcomeTitle: document.getElementById('welcomeTitle'),
-  starterGrid: document.getElementById('starterGrid'),
-  messageColumn: document.getElementById('messageColumn'),
-  composerInput: document.getElementById('composerInput'),
-  composerUploadBtn: document.getElementById('composerUploadBtn'),
-  bookSelect: document.getElementById('bookSelect'),
-  chapterSelect: document.getElementById('chapterSelect'),
-  modeSelect: document.getElementById('modeSelect'),
-  sendBtn: document.getElementById('sendBtn'),
-  composerHint: document.getElementById('composerHint'),
-  artifactPane: document.getElementById('artifactPane'),
-  artifactTitle: document.getElementById('artifactTitle'),
-  artifactMeta: document.getElementById('artifactMeta'),
-  artifactQuizBtn: document.getElementById('artifactQuizBtn'),
-  artifactCopyBtn: document.getElementById('artifactCopyBtn'),
-  artifactCloseBtn: document.getElementById('artifactCloseBtn'),
-  artifactBody: document.getElementById('artifactBody'),
-  ingestModal: document.getElementById('ingestModal'),
-  closeModalBtn: document.getElementById('closeModalBtn'),
-  cancelModalBtn: document.getElementById('cancelModalBtn'),
+  themeMoonIcon: document.getElementById('themeMoonIcon'),
+  themeSunIcon: document.getElementById('themeSunIcon'),
+
+  uploadView: document.getElementById('uploadView'),
   ingestForm: document.getElementById('ingestForm'),
+  pdfDropzone: document.getElementById('pdfDropzone'),
   pdfFileInput: document.getElementById('pdfFileInput'),
   dropzoneTitle: document.getElementById('dropzoneTitle'),
   dropzoneSub: document.getElementById('dropzoneSub'),
@@ -92,48 +56,55 @@ const el = {
   bookSubjectInput: document.getElementById('bookSubjectInput'),
   bookGradeInput: document.getElementById('bookGradeInput'),
   ingestError: document.getElementById('ingestError'),
-  ingestSuccess: document.getElementById('ingestSuccess'),
   submitIngestBtn: document.getElementById('submitIngestBtn'),
+  cancelUploadBtn: document.getElementById('cancelUploadBtn'),
+  uploadProgressPanel: document.getElementById('uploadProgressPanel'),
+  uploadProgressLabel: document.getElementById('uploadProgressLabel'),
+  uploadProgressPercent: document.getElementById('uploadProgressPercent'),
+  uploadProgressBar: document.getElementById('uploadProgressBar'),
+  uploadProgressFill: document.getElementById('uploadProgressFill'),
+  uploadStepsList: document.getElementById('uploadStepsList'),
+
+  bankView: document.getElementById('bankView'),
+  qbBookSelect: document.getElementById('qbBookSelect'),
+  qbChapterSelect: document.getElementById('qbChapterSelect'),
+  readChapterBtn: document.getElementById('readChapterBtn'),
+  generateChapterBtn: document.getElementById('generateChapterBtn'),
+  qbDifficultySelect: document.getElementById('qbDifficultySelect'),
+  qbTypeSelect: document.getElementById('qbTypeSelect'),
+  qbClearFiltersBtn: document.getElementById('qbClearFiltersBtn'),
+
+  booksErrorBanner: document.getElementById('booksErrorBanner'),
+  uploadNoticeBanner: document.getElementById('uploadNoticeBanner'),
+  chapterErrorBanner: document.getElementById('chapterErrorBanner'),
+  chapterErrorText: document.getElementById('chapterErrorText'),
+  retryGenerateBtn: document.getElementById('retryGenerateBtn'),
+  generatingPanel: document.getElementById('generatingPanel'),
+  emptyBankPanel: document.getElementById('emptyBankPanel'),
+  emptyUploadBtn: document.getElementById('emptyUploadBtn'),
+
+  chapterUsagePanel: document.getElementById('chapterUsagePanel'),
+  questionBankPanel: document.getElementById('questionBankPanel'),
+  qbCountLabel: document.getElementById('qbCountLabel'),
+  qbToggleAnswersBtn: document.getElementById('qbToggleAnswersBtn'),
+  qbPrintBtn: document.getElementById('qbPrintBtn'),
+  qbCopyBtn: document.getElementById('qbCopyBtn'),
+  qbRefreshBtn: document.getElementById('qbRefreshBtn'),
+  questionSummaryBar: document.getElementById('questionSummaryBar'),
+  questionBankList: document.getElementById('questionBankList'),
+  qbPagination: document.getElementById('qbPagination'),
+  qbPrevBtn: document.getElementById('qbPrevBtn'),
+  qbPageLabel: document.getElementById('qbPageLabel'),
+  qbNextBtn: document.getElementById('qbNextBtn'),
+
+  readerOverlay: document.getElementById('readerOverlay'),
+  artifactPane: document.getElementById('artifactPane'),
+  artifactTitle: document.getElementById('artifactTitle'),
+  artifactMeta: document.getElementById('artifactMeta'),
+  artifactCopyBtn: document.getElementById('artifactCopyBtn'),
+  artifactCloseBtn: document.getElementById('artifactCloseBtn'),
+  artifactBody: document.getElementById('artifactBody'),
 };
-
-function createThread(bookId = null, chapterId = null) {
-  return {
-    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
-    title: 'New test session',
-    updatedAt: new Date().toISOString(),
-    bookId,
-    chapterId,
-    messages: [],
-  };
-}
-
-function loadThreads() {
-  try {
-    const raw = localStorage.getItem(THREADS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return [createThread()];
-}
-
-function saveThreads() {
-  localStorage.setItem(THREADS_KEY, JSON.stringify(state.threads));
-}
-
-function getActiveThread() {
-  return state.threads.find((t) => t.id === state.activeThreadId) || state.threads[0];
-}
-
-function closeSidebarOnMobile() {
-  if (isMobileViewport() && state.sidebarOpen) {
-    state.sidebarOpen = false;
-    renderSidebarToggle();
-  }
-}
 
 function escapeHtml(str) {
   return String(str)
@@ -150,8 +121,8 @@ function formatInlineText(str) {
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 }
 
-function formatMessageHtml(text) {
-  const blocks = String(text).replace(/\r\n/g, '\n').split(/\n{2,}/);
+function formatProseHtml(text) {
+  const blocks = String(text || '').replace(/\r\n/g, '\n').split(/\n{2,}/);
   return blocks
     .map((block) => {
       const trimmed = block.trim();
@@ -162,10 +133,6 @@ function formatMessageHtml(text) {
       }
 
       const lines = trimmed.split('\n');
-      if (lines.length === 1 && /^#{1,4}\s+/.test(lines[0])) {
-        const heading = lines[0].replace(/^#{1,4}\s+/, '');
-        return `<h4>${formatInlineText(heading)}</h4>`;
-      }
       if (lines.every((l) => /^\d+\.\s+/.test(l.trim()))) {
         const items = lines
           .map((l) => `<li>${formatInlineText(l.trim().replace(/^\d+\.\s+/, ''))}</li>`)
@@ -183,6 +150,146 @@ function formatMessageHtml(text) {
     .join('');
 }
 
+function parseQuestionAndOptions(text, type) {
+  const raw = String(text || '').replace(/\r\n/g, '\n').trim();
+  if (type !== 'mcq') {
+    return { stem: raw, options: null };
+  }
+
+  const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+  const optionRe = /^[\(\[]?([A-Da-d])[\)\.\:]\s+(.+)$/;
+  const stemLines = [];
+  const options = [];
+
+  for (const line of lines) {
+    const match = line.match(optionRe);
+    if (match) {
+      options.push(match[2].trim());
+    } else if (options.length === 0) {
+      stemLines.push(line);
+    } else {
+      options[options.length - 1] = `${options[options.length - 1]} ${line}`;
+    }
+  }
+
+  if (options.length >= 2 && stemLines.length > 0) {
+    return { stem: stemLines.join('\n'), options };
+  }
+  return { stem: raw, options: null };
+}
+
+function formatQuestionType(type) {
+  if (type === 'mcq') return 'Multiple Choice';
+  if (type === 'short_answer') return 'Short Answer';
+  if (type === 'long_answer') return 'Long Answer';
+  return String(type || 'Question');
+}
+
+function formatDifficultyLabel(difficulty) {
+  const value = String(difficulty || '').toLowerCase();
+  return value ? value.charAt(0).toUpperCase() + value.slice(1) : 'Standard';
+}
+
+function formatNumber(n) {
+  return n != null && Number.isFinite(Number(n)) ? Number(n).toLocaleString() : '—';
+}
+
+function formatDuration(ms) {
+  if (ms == null || !Number.isFinite(Number(ms))) return '—';
+  const num = Number(ms);
+  return num < 1000 ? `${num} ms` : `${(num / 1000).toFixed(2)} s`;
+}
+
+function summarizeQuestions(questions) {
+  const summary = {
+    total: 0,
+    easy: 0,
+    medium: 0,
+    hard: 0,
+    mcq: 0,
+    short_answer: 0,
+    long_answer: 0,
+  };
+  if (!Array.isArray(questions)) return summary;
+  summary.total = questions.length;
+  for (const q of questions) {
+    const d = String(q.difficulty || '').toLowerCase();
+    if (d === 'easy' || d === 'medium' || d === 'hard') summary[d] += 1;
+    const t = String(q.type || '').toLowerCase();
+    if (t === 'mcq' || t === 'short_answer' || t === 'long_answer') summary[t] += 1;
+  }
+  return summary;
+}
+
+function formatSummaryLine(summary) {
+  const parts = [];
+  if (summary.mcq) parts.push(`MCQ ${summary.mcq}`);
+  if (summary.short_answer) parts.push(`Short ${summary.short_answer}`);
+  if (summary.long_answer) parts.push(`Long ${summary.long_answer}`);
+  const diffs = [];
+  if (summary.easy) diffs.push(`Easy ${summary.easy}`);
+  if (summary.medium) diffs.push(`Medium ${summary.medium}`);
+  if (summary.hard) diffs.push(`Hard ${summary.hard}`);
+  return [parts.join(' · '), diffs.join(' · ')].filter(Boolean).join(' | ');
+}
+
+function recordChapterGeneration(chapter, data) {
+  if (!chapter || !data || typeof data !== 'object') return null;
+  const questions = Array.isArray(data.questions) ? data.questions : [];
+  return {
+    id: Number(chapter.id),
+    name: chapter.name,
+    summary: summarizeQuestions(questions),
+    input_tokens: data.input_tokens ?? null,
+    output_tokens: data.output_tokens ?? null,
+    cached_tokens: data.cached_tokens ?? null,
+    total_tokens: data.total_tokens ?? null,
+    response_time_ms: data.response_time_ms ?? null,
+  };
+}
+
+function getChapterById(chapterId) {
+  const allChapters = Object.values(state.chaptersByBook).flat();
+  return allChapters.find((c) => Number(c.id) === Number(chapterId)) || null;
+}
+
+function getChapterNameById(chapterId) {
+  const found = getChapterById(chapterId);
+  return found ? found.name : `Chapter #${chapterId}`;
+}
+
+function getSelectedFilterChapter() {
+  if (!state.qbFilters.bookId || !state.qbFilters.chapterId) return null;
+  const chapters = state.chaptersByBook[Number(state.qbFilters.bookId)] || [];
+  return chapters.find((c) => String(c.id) === String(state.qbFilters.chapterId)) || null;
+}
+
+function hasActiveFilters() {
+  return Boolean(
+    state.qbFilters.bookId ||
+      state.qbFilters.chapterId ||
+      state.qbFilters.difficulty ||
+      state.qbFilters.type,
+  );
+}
+
+function formatQuestionsPlainText(questions) {
+  if (!Array.isArray(questions) || questions.length === 0) return '';
+  return questions
+    .map((q) => `${q.question}\nAnswer: ${q.answer}`)
+    .join('\n\n');
+}
+
+async function copyText(text) {
+  if (!text) return false;
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function apiJson(path, init) {
   const res = await fetch(path, init);
   const ct = res.headers.get('content-type') || '';
@@ -191,539 +298,615 @@ async function apiJson(path, init) {
     const detail =
       body && typeof body === 'object' && 'detail' in body
         ? String(body.detail)
-        : typeof body === 'string' && body
-          ? body
-          : `Request failed (${res.status})`;
+        : body && typeof body === 'object' && 'error' in body && body.error
+          ? String(body.error)
+          : typeof body === 'string' && body
+            ? body
+            : `Request failed (${res.status})`;
     throw new Error(detail);
   }
   return body;
 }
 
+async function fetchChaptersForBook(bookId, { silent = false } = {}) {
+  if (bookId == null || bookId === '') return [];
+  const id = Number(bookId);
+  if (!silent) {
+    state.chaptersLoading = true;
+    renderFilters();
+  }
+  try {
+    const payload = await apiJson(`/chapters/?book_id=${encodeURIComponent(id)}`);
+    const chapters = Array.isArray(payload.data) ? payload.data : [];
+    state.chaptersByBook[id] = chapters;
+    return chapters;
+  } catch {
+    return state.chaptersByBook[id] || [];
+  } finally {
+    if (!silent) {
+      state.chaptersLoading = false;
+      renderAll();
+    }
+  }
+}
+
 async function fetchBooks() {
   state.booksLoading = true;
   state.booksError = null;
-  renderLibrary();
+  renderAll();
   try {
     const payload = await apiJson('/books/?page=1&size=50');
-    state.books = payload.data || [];
-    const thread = getActiveThread();
-    const bookExists = state.books.some((b) => b.id === thread.bookId);
-    if ((!bookExists || thread.bookId == null) && state.books.length > 0) {
-      thread.bookId = state.books[0].id;
-      thread.chapterId = null;
-      saveThreads();
-    } else if (!bookExists) {
-      thread.bookId = null;
-      thread.chapterId = null;
-      saveThreads();
-    }
-    if (thread.bookId != null) {
-      await fetchChapters(thread.bookId);
-    }
+    state.books = Array.isArray(payload.data) ? payload.data : [];
+    await Promise.all(
+      state.books
+        .filter((b) => !state.chaptersByBook[b.id])
+        .map((b) => fetchChaptersForBook(b.id, { silent: true })),
+    );
   } catch (err) {
-    state.booksError = err.message || 'Unable to load books.';
+    state.booksError = err.message || 'Unable to load textbooks.';
   } finally {
     state.booksLoading = false;
     renderAll();
   }
 }
 
-async function fetchChapters(bookId) {
-  if (bookId == null) return;
-  state.chaptersLoading = true;
-  renderLibrary();
+async function fetchSavedQuestions() {
+  state.bankLoading = true;
+  state.bankError = null;
+  state.copiedAll = false;
+  renderBankView();
+
   try {
-    const payload = await apiJson(`/chapters/?book_id=${encodeURIComponent(bookId)}`);
-    const chapters = payload.data || [];
-    state.chaptersByBook[bookId] = chapters;
-    const thread = getActiveThread();
-    if (thread.bookId === bookId) {
-      const chapterExists = chapters.some((c) => c.id === thread.chapterId);
-      if (!chapterExists) {
-        thread.chapterId = chapters.length > 0 ? chapters[0].id : null;
-        saveThreads();
-      }
-    }
-  } catch {
-    delete state.chaptersByBook[bookId];
+    const query = new URLSearchParams({
+      page: String(state.bankPage),
+      size: String(QB_PAGE_SIZE),
+    });
+    if (state.qbFilters.bookId) query.set('book_id', state.qbFilters.bookId);
+    if (state.qbFilters.chapterId) query.set('chapter_id', state.qbFilters.chapterId);
+    if (state.qbFilters.difficulty) query.set('difficulty', state.qbFilters.difficulty);
+    if (state.qbFilters.type) query.set('type', state.qbFilters.type);
+
+    const payload = await apiJson(`/questions/?${query.toString()}`);
+    state.bankItems = Array.isArray(payload.data) ? payload.data : [];
+  } catch (err) {
+    state.bankError = err.message || 'Unable to load questions.';
   } finally {
-    state.chaptersLoading = false;
+    state.bankLoading = false;
+    renderBankView();
+  }
+}
+
+async function generateForChapter(chapter) {
+  if (!chapter || state.generating) return;
+
+  state.generating = true;
+  state.generateError = null;
+  state.failedChapter = null;
+  state.uploadNotice = '';
+  state.generationBatch = [];
+  renderAll();
+
+  try {
+    const payload = await apiJson('/questions/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapter_id: Number(chapter.id) }),
+    });
+    const data = payload.data || {};
+    const rec = recordChapterGeneration(chapter, data);
+    state.generationBatch = rec ? [rec] : [];
+    const summaryText = rec ? formatSummaryLine(rec.summary) : '';
+    const count = rec ? rec.summary.total : 0;
+    const tokenText =
+      data.total_tokens != null
+        ? ` · ${formatNumber(data.total_tokens)} tokens (${formatNumber(data.input_tokens)} in · ${formatNumber(data.output_tokens)} out · ${formatDuration(data.response_time_ms)})`
+        : '';
+    state.uploadNotice = `<strong>Generated ${count} ${count === 1 ? 'question' : 'questions'}</strong> for ${escapeHtml(chapter.name)}${summaryText ? ` (${escapeHtml(summaryText)})` : ''}${escapeHtml(tokenText)}.`;
+    state.bankPage = 1;
+    await fetchSavedQuestions();
+  } catch (err) {
+    state.failedChapter = chapter;
+    state.generateError = err.message || 'Generation failed.';
+  } finally {
+    state.generating = false;
     renderAll();
   }
 }
 
 async function openReader(chapter) {
-  closeSidebarOnMobile();
+  if (!chapter) return;
+  state.readerOpen = true;
   state.readerChapter = chapter;
   state.readerContent = '';
-  el.artifactPane.classList.remove('hidden');
-  el.artifactTitle.textContent = chapter.name;
-  el.artifactMeta.textContent = `Chapter #${chapter.id}`;
-  el.artifactBody.innerHTML = '<div class="artifact-empty">Loading chapter text…</div>';
-  renderHeader();
+  state.readerLoading = true;
+  state.readerError = null;
+  state.readerCopied = false;
+  renderReader();
 
   try {
-    const payload = await apiJson(`/chapters/content/${chapter.id}`);
-    const text = payload.data || '';
-    state.readerContent = text;
-    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-    el.artifactMeta.textContent = `Chapter #${chapter.id} · ${words.toLocaleString()} words`;
-    el.artifactBody.innerHTML = text
-      ? `<article class="chapter-reader-text">${escapeHtml(text)}</article>`
-      : '<div class="artifact-empty">No extracted text stored for this chapter yet.</div>';
+    const payload = await apiJson(`/chapters/content/${encodeURIComponent(chapter.id)}`);
+    state.readerContent = typeof payload.data === 'string' ? payload.data : '';
   } catch (err) {
-    el.artifactBody.innerHTML = `<div class="artifact-error">${escapeHtml(err.message)}</div>`;
+    state.readerError = err.message || 'Unable to load chapter text.';
+  } finally {
+    state.readerLoading = false;
+    renderReader();
   }
 }
 
-/**
- * Send a chat turn for the selected chapter via POST /questions/ask.
- */
-async function sendStudyTurn(prompt) {
-  const thread = getActiveThread();
-  const chapters = thread.bookId != null ? state.chaptersByBook[thread.bookId] || [] : [];
-  const chapter = chapters.find((c) => c.id === thread.chapterId);
+function closeReader() {
+  state.readerOpen = false;
+  renderReader();
+}
 
-  if (!chapter) {
-    throw new Error('Please select a book and chapter first so the AI knows which chapter to build a test from.');
+function setView(view) {
+  if (state.uploadBusy) return;
+  state.view = view;
+  if (view === 'upload') {
+    state.readerOpen = false;
+    state.uploadNotice = '';
+    resetUploadForm();
   }
+  renderAll();
+}
 
-  const modePrefix =
-    state.mode === 'questions'
-      ? '[Mode: 10 mixed practice questions] '
-      : state.mode === 'mcq'
-        ? '[Mode: Multiple-choice quiz (A-D)] '
-        : '';
-
-  const payload = await apiJson('/questions/ask', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      input: `${modePrefix}${prompt}`,
-      session_id: thread.id,
-      chapter_id: chapter.id,
-    }),
-  });
-
-  const data = payload.data && typeof payload.data === 'object' ? payload.data : {};
-  return {
-    text: typeof payload.data === 'string' ? payload.data : data.answer || '',
-    artifactChapterId: chapter.id,
-    metrics: {
-      inputTokens: data.input_tokens ?? null,
-      outputTokens: data.output_tokens ?? null,
-      cachedTokens: data.cached_tokens ?? null,
-      totalTokens: data.total_tokens ?? null,
-      responseTimeMs: data.response_time_ms ?? null,
-    },
-  };
+function resetUploadForm() {
+  state.pickedFile = null;
+  state.uploadSteps = [];
+  el.ingestForm.reset();
+  el.dropzoneTitle.textContent = 'Drag a PDF here, or choose a file';
+  el.dropzoneSub.textContent = 'PDF files only';
+  el.ingestError.classList.add('hidden');
 }
 
 function renderTheme() {
-  document.documentElement.dataset.theme = state.theme;
-  el.themeIcon.textContent = state.theme === 'light' ? '☾' : '☀';
-  el.themeLabel.textContent = state.theme === 'light' ? 'Dark mode' : 'Light mode';
-}
-
-function renderSidebarToggle() {
-  el.sidebar.classList.toggle('collapsed', !state.sidebarOpen);
-  el.expandSidebarBtn.classList.toggle('hidden', state.sidebarOpen && !isMobileViewport());
-  el.sidebarBackdrop.classList.toggle('hidden', !(state.sidebarOpen && isMobileViewport()));
-}
-
-function renderThreads() {
-  el.threadList.innerHTML = state.threads
-    .map((t) => {
-      const active = t.id === state.activeThreadId ? 'active' : '';
-      const delBtn =
-        state.threads.length > 1
-          ? `<button type="button" class="thread-delete" data-del-thread="${escapeHtml(t.id)}" title="Delete session" aria-label="Delete session">✕</button>`
-          : '';
-      return `
-        <div class="thread-item ${active}" data-thread-id="${escapeHtml(t.id)}">
-          <span class="truncate">${escapeHtml(t.title)}</span>
-          ${delBtn}
-        </div>
-      `;
-    })
-    .join('');
-}
-
-function renderLibrary() {
-  const thread = getActiveThread();
-  if (state.booksError) {
-    el.booksContainer.innerHTML = `<div class="sidebar-hint error-text">${escapeHtml(state.booksError)}</div>`;
-  } else if (state.books.length === 0 && !state.booksLoading) {
-    el.booksContainer.innerHTML =
-      '<button type="button" id="emptyUploadBtn" class="empty-library-card">+ Upload your first textbook PDF</button>';
-  } else {
-    el.booksContainer.innerHTML = state.books
-      .map((book) => {
-        const active = book.id === thread.bookId ? 'active' : '';
-        const badge = book.grade ? `G${book.grade}` : book.subject || '';
-        return `
-          <button type="button" class="library-item ${active}" data-book-id="${book.id}">
-            <span class="truncate">${escapeHtml(book.name)}</span>
-            ${badge ? `<span class="meta-badge">${escapeHtml(badge)}</span>` : ''}
-          </button>
-        `;
-      })
-      .join('');
-  }
-
-  if (thread.bookId == null) {
-    el.chaptersSection.classList.add('hidden');
-    return;
-  }
-
-  el.chaptersSection.classList.remove('hidden');
-  el.chaptersLoadingLabel.classList.toggle('hidden', !state.chaptersLoading);
-  const chapters = state.chaptersByBook[thread.bookId] || [];
-
-  if (chapters.length === 0 && !state.chaptersLoading) {
-    el.chaptersContainer.innerHTML = '<div class="sidebar-hint">No chapters found.</div>';
-    return;
-  }
-
-  el.chaptersContainer.innerHTML = chapters
-    .map((ch) => {
-      const active = ch.id === thread.chapterId ? 'active' : '';
-      return `
-        <div class="chapter-row ${active}">
-          <button type="button" class="chapter-select-btn" data-chapter-id="${ch.id}" title="${escapeHtml(ch.name)}">
-            <span class="truncate">${escapeHtml(ch.name)}</span>
-          </button>
-          <button type="button" class="mini-icon-btn" data-read-chapter="${ch.id}" title="Read chapter text" aria-label="Read ${escapeHtml(ch.name)}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-            </svg>
-          </button>
-        </div>
-      `;
-    })
-    .join('');
-}
-
-function renderComposerSelects() {
-  const thread = getActiveThread();
-  el.bookSelect.innerHTML =
-    '<option value="">All books</option>' +
-    state.books
-      .map(
-        (b) =>
-          `<option value="${b.id}" ${b.id === thread.bookId ? 'selected' : ''}>${escapeHtml(b.name)}</option>`,
-      )
-      .join('');
-
-  const chapters = thread.bookId != null ? state.chaptersByBook[thread.bookId] || [] : [];
-  el.chapterSelect.disabled = chapters.length === 0;
-  el.chapterSelect.innerHTML =
-    `<option value="">${chapters.length === 0 ? 'No chapters' : 'All chapters'}</option>` +
-    chapters
-      .map(
-        (c) =>
-          `<option value="${c.id}" ${c.id === thread.chapterId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`,
-      )
-      .join('');
-
-  el.modeSelect.value = state.mode;
+  const isDark = state.theme === 'dark';
+  el.kbRoot.dataset.theme = state.theme;
+  const label = isDark ? 'Light Mode' : 'Dark Mode';
+  el.themeToggleBtn.setAttribute('aria-label', label);
+  el.themeToggleBtn.setAttribute('title', label);
+  el.themeMoonIcon.classList.toggle('hidden', isDark);
+  el.themeSunIcon.classList.toggle('hidden', !isDark);
 }
 
 function renderHeader() {
-  const thread = getActiveThread();
-  const book = state.books.find((b) => b.id === thread.bookId);
-  const chapters = thread.bookId != null ? state.chaptersByBook[thread.bookId] || [] : [];
-  const chapter = chapters.find((c) => c.id === thread.chapterId);
+  el.tabBankBtn.setAttribute('aria-current', state.view === 'bank' ? 'page' : 'false');
+  el.tabUploadBtn.setAttribute('aria-current', state.view === 'upload' ? 'page' : 'false');
+}
 
-  el.headerThreadTitle.textContent = thread.title;
-  if (book) {
-    el.headerContextChip.textContent = chapter ? `${book.name} / ${chapter.name}` : book.name;
-    el.headerContextChip.classList.remove('hidden');
+function renderUploadView() {
+  const isUpload = state.view === 'upload';
+  el.uploadView.classList.toggle('hidden', !isUpload);
+  if (!isUpload) return;
+
+  el.ingestForm.classList.toggle('hidden', state.uploadBusy);
+  el.uploadProgressPanel.classList.toggle('hidden', !state.uploadBusy);
+
+  if (state.uploadBusy) {
+    const total = Math.max(state.uploadSteps.length, 1);
+    const settled = state.uploadSteps.filter(
+      (s) => s.status === 'done' || s.status === 'failed',
+    ).length;
+    const activeSteps = state.uploadSteps.filter((s) => s.status === 'active');
+    const rawPct = Math.round(((settled + (activeSteps.length > 0 ? 0.35 : 0)) / total) * 100);
+    const pct = Math.max(8, Math.min(100, rawPct));
+
+    el.uploadProgressLabel.textContent =
+      activeSteps.length > 1
+        ? `Generating questions (${activeSteps.length} chapters in parallel)…`
+        : activeSteps.length === 1
+          ? activeSteps[0].label
+          : 'Finishing up…';
+    el.uploadProgressPercent.textContent = `${pct}%`;
+    el.uploadProgressBar.setAttribute('aria-valuenow', String(pct));
+    el.uploadProgressFill.style.width = `${pct}%`;
+
+    el.uploadStepsList.innerHTML = state.uploadSteps
+      .map((step) => {
+        const cls =
+          step.status === 'done'
+            ? 'step-state-done'
+            : step.status === 'active'
+              ? 'step-state-active'
+              : step.status === 'failed'
+                ? 'step-state-fail'
+                : 'step-state-mute';
+        const stateText =
+          step.status === 'done'
+            ? 'Done'
+            : step.status === 'active'
+              ? 'In progress'
+              : step.status === 'failed'
+                ? 'Failed'
+                : 'Waiting';
+        const indicator =
+          step.status === 'active'
+            ? '<span class="smooth-spinner smooth-spinner-sm" aria-hidden="true"></span>'
+            : step.status === 'done'
+              ? '<span class="step-dot step-dot-done" aria-hidden="true">✓</span>'
+              : step.status === 'failed'
+                ? '<span class="step-dot step-dot-fail" aria-hidden="true">✕</span>'
+                : '<span class="step-dot" aria-hidden="true">•</span>';
+        const metaLine = step.meta
+          ? `<span class="step-meta">${escapeHtml(step.meta)}</span>`
+          : '';
+        return `<div class="step-row"><span class="step-label">${indicator}<span><span>${escapeHtml(step.label)}</span>${metaLine}</span></span><strong class="${cls}">${stateText}</strong></div>`;
+      })
+      .join('');
+  }
+}
+
+function renderFilters() {
+  el.qbBookSelect.disabled = state.booksLoading || state.books.length === 0;
+  el.qbBookSelect.innerHTML =
+    `<option value="">${state.booksLoading ? 'Loading textbooks…' : 'All textbooks'}</option>` +
+    state.books
+      .map((b) => {
+        const meta = b.grade ? ` · Class ${b.grade}` : b.subject ? ` · ${b.subject}` : '';
+        const selected = String(b.id) === String(state.qbFilters.bookId) ? 'selected' : '';
+        return `<option value="${b.id}" ${selected}>${escapeHtml(b.name + meta)}</option>`;
+      })
+      .join('');
+
+  const bookIdNum = state.qbFilters.bookId ? Number(state.qbFilters.bookId) : null;
+  const chapters = bookIdNum != null ? state.chaptersByBook[bookIdNum] || [] : [];
+  el.qbChapterSelect.disabled = bookIdNum == null || state.chaptersLoading || chapters.length === 0;
+  el.qbChapterSelect.innerHTML =
+    `<option value="">${
+      bookIdNum == null
+        ? 'All chapters'
+        : state.chaptersLoading
+          ? 'Loading chapters…'
+          : chapters.length === 0
+            ? 'No chapters'
+            : 'All chapters'
+    }</option>` +
+    chapters
+      .map((c) => {
+        const selected = String(c.id) === String(state.qbFilters.chapterId) ? 'selected' : '';
+        return `<option value="${c.id}" ${selected}>${escapeHtml(c.name)}</option>`;
+      })
+      .join('');
+
+  const selectedChapter = getSelectedFilterChapter();
+  el.readChapterBtn.classList.toggle('hidden', !selectedChapter);
+  el.generateChapterBtn.classList.toggle('hidden', !selectedChapter);
+  el.generateChapterBtn.disabled = state.generating || !selectedChapter;
+
+  el.qbDifficultySelect.value = state.qbFilters.difficulty;
+  el.qbTypeSelect.value = state.qbFilters.type;
+
+  el.qbClearFiltersBtn.classList.toggle('hidden', !hasActiveFilters());
+}
+
+function renderQuestionRowHtml(q, index) {
+  const diff = String(q.difficulty || 'medium').toLowerCase();
+  const diffClass = ['easy', 'medium', 'hard'].includes(diff) ? `diff-${diff}` : 'diff-medium';
+  const label = q.id != null ? `Question #${q.id}` : `Question ${index + 1}`;
+  const isOpen = Boolean(state.openAnswers[q.id]);
+  const parsed = parseQuestionAndOptions(q.question, q.type);
+  const chapterName = getChapterNameById(q.chapter_id);
+
+  const optionsHtml = parsed.options
+    ? `<ol type="A" class="q-options">${parsed.options
+        .map((opt) => `<li>${formatInlineText(opt)}</li>`)
+        .join('')}</ol>`
+    : '';
+
+  return `
+    <article class="row">
+      <div class="q-meta">
+        <strong class="q-num">${escapeHtml(label)}</strong>
+        <span class="${diffClass}">${escapeHtml(formatDifficultyLabel(q.difficulty))}</span>
+        <span>${escapeHtml(formatQuestionType(q.type))}</span>
+        <span>Chapter: ${escapeHtml(chapterName)}</span>
+      </div>
+      <div class="q-text">${formatProseHtml(parsed.stem)}</div>
+      ${optionsHtml}
+      <div>
+        <button
+          type="button"
+          class="answer-toggle noprint"
+          aria-expanded="${isOpen ? 'true' : 'false'}"
+          data-q-toggle="${q.id}"
+        >${isOpen ? 'Hide Answer' : 'View Answer'}</button>
+      </div>
+      ${
+        isOpen
+          ? `<div class="answer-box"><strong>Answer:</strong> ${formatProseHtml(q.answer || '')}</div>`
+          : ''
+      }
+    </article>
+  `;
+}
+
+function renderBankView() {
+  const isBank = state.view === 'bank';
+  el.bankView.classList.toggle('hidden', !isBank);
+  if (!isBank) return;
+
+  renderFilters();
+
+  if (state.booksError) {
+    el.booksErrorBanner.textContent = state.booksError;
+    el.booksErrorBanner.classList.remove('hidden');
   } else {
-    el.headerContextChip.classList.add('hidden');
+    el.booksErrorBanner.classList.add('hidden');
   }
 
-  if (chapter) {
-    el.headerReaderBtn.classList.remove('hidden');
-    const isOpen = state.readerChapter && state.readerChapter.id === chapter.id;
-    el.headerReaderBtn.classList.toggle('active', Boolean(isOpen));
-    el.headerReaderBtn.textContent = isOpen ? 'Reader open' : 'Read chapter';
+  if (state.uploadNotice) {
+    el.uploadNoticeBanner.innerHTML = state.uploadNotice;
+    el.uploadNoticeBanner.classList.remove('hidden');
   } else {
-    el.headerReaderBtn.classList.add('hidden');
+    el.uploadNoticeBanner.classList.add('hidden');
   }
-}
 
-function formatDuration(ms) {
-  if (ms == null) return null;
-  if (ms < 1000) return `${ms} ms`;
-  return `${(ms / 1000).toFixed(2)} s`;
-}
+  if (state.generateError && state.failedChapter) {
+    el.chapterErrorText.innerHTML = `<strong>${escapeHtml(state.failedChapter.name)} has no new questions yet.</strong> ${escapeHtml(state.generateError)}`;
+    el.chapterErrorBanner.classList.remove('hidden');
+  } else {
+    el.chapterErrorBanner.classList.add('hidden');
+  }
 
-function formatMetricsHtml(metrics) {
-  if (!metrics) return '';
-  const items = [];
-  const duration = formatDuration(metrics.responseTimeMs);
-  if (duration) {
-    items.push(
-      `<span class="metric-item metric-time"><span class="metric-dot" aria-hidden="true"></span><span class="metric-val">${escapeHtml(duration)}</span></span>`,
-    );
-  }
-  if (metrics.inputTokens != null) {
-    items.push(
-      `<span class="metric-item"><span class="metric-lbl">In</span><span class="metric-val">${metrics.inputTokens.toLocaleString()}</span></span>`,
-    );
-  }
-  if (metrics.outputTokens != null) {
-    items.push(
-      `<span class="metric-item"><span class="metric-lbl">Out</span><span class="metric-val">${metrics.outputTokens.toLocaleString()}</span></span>`,
-    );
-  }
-  if (metrics.cachedTokens != null) {
-    items.push(
-      `<span class="metric-item metric-cached"><span class="metric-lbl">Cached</span><span class="metric-val">${metrics.cachedTokens.toLocaleString()}</span></span>`,
-    );
-  }
-  if (metrics.totalTokens != null) {
-    items.push(
-      `<span class="metric-item metric-total"><span class="metric-lbl">Total</span><span class="metric-val">${metrics.totalTokens.toLocaleString()}</span></span>`,
-    );
-  }
-  return items.length ? `<div class="message-metrics" aria-label="Response metrics">${items.join('')}</div>` : '';
-}
+  el.generatingPanel.classList.toggle('hidden', !state.generating);
 
-function renderMessages() {
-  const thread = getActiveThread();
-  const chapters = thread.bookId != null ? state.chaptersByBook[thread.bookId] || [] : [];
-  const chapter = chapters.find((c) => c.id === thread.chapterId);
+  // Per-chapter token usage table (shown only for the latest generate response)
+  const batchChapters = state.generationBatch.filter(
+    (c) => c.total_tokens != null || c.input_tokens != null || c.output_tokens != null,
+  );
+  const showUsagePanel = !state.generating && batchChapters.length > 0;
+  el.chapterUsagePanel.classList.toggle('hidden', !showUsagePanel);
+  if (showUsagePanel) {
+    let totalIn = 0;
+    let totalOut = 0;
+    let totalCached = 0;
+    let totalAll = 0;
+    let totalMs = 0;
+    let hasCached = false;
+    let hasMs = false;
 
-  if (thread.messages.length === 0) {
-    el.welcomeView.classList.remove('hidden');
-    el.messageColumn.classList.add('hidden');
-    el.welcomeTitle.textContent = chapter
-      ? `Create a test: ${chapter.name}`
-      : 'Build chapter tests directly from your textbooks';
-    el.starterGrid.innerHTML = STARTER_PROMPTS.map(
-      (s, i) => `
-        <button type="button" class="starter-card" data-starter-idx="${i}">
-          <span class="starter-label">${escapeHtml(s.label)}</span>
-          <span class="starter-desc">${escapeHtml(s.prompt)}</span>
-        </button>
-      `,
-    ).join('');
+    const rowsHtml = batchChapters
+      .map((c) => {
+        totalIn += Number(c.input_tokens || 0);
+        totalOut += Number(c.output_tokens || 0);
+        if (c.cached_tokens != null) {
+          hasCached = true;
+          totalCached += Number(c.cached_tokens || 0);
+        }
+        totalAll += Number(c.total_tokens || 0);
+        if (c.response_time_ms != null) {
+          hasMs = true;
+          totalMs += Number(c.response_time_ms || 0);
+        }
+        const info = `${c.summary.total} (${formatSummaryLine(c.summary)})`;
+        return `
+          <tr>
+            <td>${escapeHtml(c.name)}</td>
+            <td>${escapeHtml(info)}</td>
+            <td>${formatNumber(c.input_tokens)}</td>
+            <td>${formatNumber(c.output_tokens)}</td>
+            <td>${formatNumber(c.cached_tokens)}</td>
+            <td><strong>${formatNumber(c.total_tokens)}</strong></td>
+            <td>${formatDuration(c.response_time_ms)}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const footerRow =
+      batchChapters.length > 1
+        ? `
+          <tfoot>
+            <tr>
+              <td>Total (${batchChapters.length} chapters)</td>
+              <td>—</td>
+              <td>${formatNumber(totalIn)}</td>
+              <td>${formatNumber(totalOut)}</td>
+              <td>${hasCached ? formatNumber(totalCached) : '—'}</td>
+              <td>${formatNumber(totalAll)}</td>
+              <td>${hasMs ? formatDuration(totalMs) : '—'}</td>
+            </tr>
+          </tfoot>
+        `
+        : '';
+
+    el.chapterUsagePanel.innerHTML = `
+      <div class="usage-header">
+        <h2 class="panel-heading">Token Usage by Chapter</h2>
+        <span class="usage-total">Total: <strong>${formatNumber(totalAll)}</strong> tokens</span>
+      </div>
+      <div class="usage-table-wrap">
+        <table class="usage-table">
+          <thead>
+            <tr>
+              <th>Chapter</th>
+              <th>Generated</th>
+              <th>Input</th>
+              <th>Output</th>
+              <th>Cached</th>
+              <th>Total Tokens</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+          ${footerRow}
+        </table>
+      </div>
+    `;
+  }
+
+  const filtersActive = hasActiveFilters();
+  const hasItems = state.bankItems.length > 0;
+  const showEmptyLibrary =
+    !state.generating &&
+    !state.bankLoading &&
+    !state.bankError &&
+    !filtersActive &&
+    state.bankPage === 1 &&
+    !hasItems;
+
+  el.emptyBankPanel.classList.toggle('hidden', !showEmptyLibrary);
+
+  const showListPanel = !state.generating && !showEmptyLibrary;
+  el.questionBankPanel.classList.toggle('hidden', !showListPanel);
+
+  if (!showListPanel) {
+    el.questionSummaryBar.classList.add('hidden');
+    el.qbPagination.classList.add('hidden');
     return;
   }
 
-  el.welcomeView.classList.add('hidden');
-  el.messageColumn.classList.remove('hidden');
+  const count = state.bankItems.length;
+  if (state.bankLoading) {
+    el.qbCountLabel.textContent = 'Loading questions…';
+    el.questionSummaryBar.classList.add('hidden');
+    const skeletonRow = `
+      <div class="row" aria-hidden="true">
+        <div class="skeleton-line skeleton-meta"></div>
+        <div class="skeleton-line skeleton-title"></div>
+        <div class="skeleton-line skeleton-sub"></div>
+      </div>
+    `;
+    el.questionBankList.innerHTML = `
+      <div class="row" role="status" aria-label="Loading questions">
+        <div class="progress-track">
+          <div class="progress-indeterminate"></div>
+        </div>
+      </div>
+      ${skeletonRow}${skeletonRow}${skeletonRow}
+    `;
+  } else if (state.bankError) {
+    el.qbCountLabel.textContent = 'Unable to load questions';
+    el.questionSummaryBar.classList.add('hidden');
+    el.questionBankList.innerHTML = `<div class="row">${escapeHtml(state.bankError)}</div>`;
+  } else {
+    el.qbCountLabel.textContent =
+      state.bankPage > 1
+        ? `${count} ${count === 1 ? 'question' : 'questions'} · Page ${state.bankPage}`
+        : `${count} ${count === 1 ? 'question' : 'questions'}`;
 
-  const rows = thread.messages
-    .map((m) => {
-      if (m.role === 'user') {
-        const ctxTag =
-          m.context && m.context.chapterName
-            ? `<div class="msg-context-tag">${escapeHtml(m.context.chapterName)}</div>`
-            : '';
-        return `
-          <div class="message-row user">
-            <div class="message-bubble user">
-              ${ctxTag}
-              <div class="message-prose">${formatMessageHtml(m.content)}</div>
-            </div>
-          </div>
-        `;
-      }
-
-      const readerAction =
-        m.artifactChapterId != null
-          ? `<button type="button" class="msg-action-btn" data-open-chapter="${m.artifactChapterId}">Open chapter text</button>`
-          : '';
-
-      const metricsHtml = formatMetricsHtml(m.metrics);
-
-      return `
-        <div class="message-row assistant">
-          <div class="assistant-avatar" aria-hidden="true">KB</div>
-          <div class="message-bubble assistant ${m.isError ? 'error' : ''}">
-            <div class="message-prose">${formatMessageHtml(m.content)}</div>
-            <div class="message-footer">
-              <div class="message-actions">
-                <button type="button" class="msg-action-btn" data-copy-msg="${escapeHtml(m.id)}">Copy</button>
-                ${readerAction}
-              </div>
-              ${metricsHtml}
-            </div>
-          </div>
+    if (hasItems) {
+      const summary = summarizeQuestions(state.bankItems);
+      el.questionSummaryBar.innerHTML = `
+        <div class="summary-group">
+          <span class="summary-label">Returned:</span>
+          <span class="summary-chip"><strong>${summary.total}</strong> total</span>
+          <span class="summary-chip"><span class="diff-easy">Easy</span> <strong>${summary.easy}</strong></span>
+          <span class="summary-chip"><span class="diff-medium">Medium</span> <strong>${summary.medium}</strong></span>
+          <span class="summary-chip"><span class="diff-hard">Hard</span> <strong>${summary.hard}</strong></span>
+        </div>
+        <div class="summary-group">
+          <span class="summary-label">Types:</span>
+          <span class="summary-chip">Multiple Choice <strong>${summary.mcq}</strong></span>
+          <span class="summary-chip">Short Answer <strong>${summary.short_answer}</strong></span>
+          <span class="summary-chip">Long Answer <strong>${summary.long_answer}</strong></span>
         </div>
       `;
-    })
-    .join('');
+      el.questionSummaryBar.classList.remove('hidden');
+      el.questionBankList.innerHTML = state.bankItems.map(renderQuestionRowHtml).join('');
+    } else {
+      el.questionSummaryBar.classList.add('hidden');
+      const selectedChapter = getSelectedFilterChapter();
+      el.questionBankList.innerHTML = selectedChapter
+        ? `<div class="row"><div>No questions match these filters for <strong>${escapeHtml(selectedChapter.name)}</strong>.</div><div><button type="button" class="btn primary" data-inline-generate="1">Generate Questions</button></div></div>`
+        : '<div class="row">No questions match these filters.</div>';
+    }
+  }
 
-  const thinking = state.sending
-    ? `
-      <div class="message-row assistant">
-        <div class="assistant-avatar" aria-hidden="true">KB</div>
-        <div class="thinking-pill"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+  el.qbToggleAnswersBtn.classList.toggle('hidden', !hasItems);
+  el.qbPrintBtn.classList.toggle('hidden', !hasItems);
+  el.qbCopyBtn.classList.toggle('hidden', !hasItems);
+
+  const allOpen = hasItems && state.bankItems.every((q) => Boolean(state.openAnswers[q.id]));
+  el.qbToggleAnswersBtn.textContent = allOpen ? 'Hide All Answers' : 'Show All Answers';
+  el.qbCopyBtn.textContent = state.copiedAll ? 'Copied' : 'Copy All';
+
+  const showPagination = !state.bankLoading && !state.bankError && (state.bankPage > 1 || count === QB_PAGE_SIZE);
+  el.qbPagination.classList.toggle('hidden', !showPagination);
+  if (showPagination) {
+    el.qbPrevBtn.disabled = state.bankPage <= 1;
+    el.qbNextBtn.disabled = count < QB_PAGE_SIZE;
+    el.qbPageLabel.textContent = `Page ${state.bankPage}`;
+  }
+}
+
+function renderReader() {
+  el.readerOverlay.classList.toggle('hidden', !state.readerOpen);
+  if (!state.readerOpen || !state.readerChapter) return;
+
+  el.artifactTitle.textContent = state.readerChapter.name;
+  el.artifactCopyBtn.textContent = state.readerCopied ? 'Copied' : 'Copy';
+  el.artifactCopyBtn.disabled = state.readerLoading || !state.readerContent;
+
+  if (state.readerLoading) {
+    el.artifactMeta.textContent = `Chapter #${state.readerChapter.id}`;
+    el.artifactBody.innerHTML = `
+      <div class="col" role="status" aria-label="Loading chapter text">
+        <div class="progress-track">
+          <div class="progress-indeterminate"></div>
+        </div>
+        <div class="skeleton-line skeleton-title"></div>
+        <div class="skeleton-line"></div>
+        <div class="skeleton-line skeleton-sub"></div>
       </div>
-    `
-    : '';
+    `;
+    return;
+  }
 
-  el.messageColumn.innerHTML = rows + thinking;
-  el.chatScroll.scrollTop = el.chatScroll.scrollHeight;
+  if (state.readerError) {
+    el.artifactMeta.textContent = `Chapter #${state.readerChapter.id}`;
+    el.artifactBody.innerHTML = `<div class="alert-error" role="alert">${escapeHtml(state.readerError)}</div>`;
+    return;
+  }
+
+  const words = state.readerContent.trim() ? state.readerContent.trim().split(/\s+/).length : 0;
+  el.artifactMeta.textContent = `Chapter #${state.readerChapter.id} · ${words.toLocaleString()} words`;
+
+  if (!state.readerContent.trim()) {
+    el.artifactBody.innerHTML = '<p class="reader-body-note">No extracted text is stored for this chapter yet.</p>';
+    return;
+  }
+
+  const paragraphs = state.readerContent
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  el.artifactBody.innerHTML = paragraphs
+    .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
+    .join('');
 }
 
 function renderAll() {
   renderTheme();
-  renderSidebarToggle();
-  renderThreads();
-  renderLibrary();
-  renderComposerSelects();
   renderHeader();
-  renderMessages();
+  renderUploadView();
+  renderBankView();
+  renderReader();
 }
 
-function updateSendButton() {
-  el.sendBtn.disabled = state.sending || !el.composerInput.value.trim();
-}
-
-function resizeTextarea() {
-  el.composerInput.style.height = 'auto';
-  el.composerInput.style.height = `${Math.min(el.composerInput.scrollHeight, 160)}px`;
-}
-
-function showComposerHint(message) {
-  if (!el.composerHint) return;
-  if (!message) {
-    el.composerHint.classList.add('hidden');
-    el.composerHint.textContent = '';
-    return;
-  }
-  el.composerHint.textContent = message;
-  el.composerHint.classList.remove('hidden');
-}
-
-async function handleSend(rawPrompt) {
-  const prompt = rawPrompt.trim();
-  if (!prompt || state.sending) return;
-
-  const thread = getActiveThread();
-  const book = state.books.find((b) => b.id === thread.bookId);
-  const chapters = thread.bookId != null ? state.chaptersByBook[thread.bookId] || [] : [];
-  const chapter = chapters.find((c) => c.id === thread.chapterId);
-
-  if (!chapter) {
-    showComposerHint(
-      book
-        ? 'Select a chapter below before sending your question.'
-        : 'Upload or select a book and chapter first before sending.',
-    );
-    (book ? el.chapterSelect : el.bookSelect).focus();
-    return;
-  }
-
-  showComposerHint('');
-
-  if (thread.messages.length === 0) {
-    thread.title = prompt.length > 42 ? `${prompt.slice(0, 42)}...` : prompt;
-  }
-
-  thread.messages.push({
-    id: String(Date.now()),
-    role: 'user',
-    content: prompt,
-    context: {
-      chapterName: chapter ? chapter.name : null,
-    },
-  });
-  thread.updatedAt = new Date().toISOString();
-  saveThreads();
-
-  el.composerInput.value = '';
-  resizeTextarea();
-  state.sending = true;
-  updateSendButton();
-  renderAll();
-
-  try {
-    const reply = await sendStudyTurn(prompt);
-    thread.messages.push({
-      id: String(Date.now() + 1),
-      role: 'assistant',
-      content: reply.text,
-      artifactChapterId: reply.artifactChapterId,
-      metrics: reply.metrics,
-    });
-  } catch (err) {
-    thread.messages.push({
-      id: String(Date.now() + 1),
-      role: 'assistant',
-      content: err.message || 'Request failed.',
-      isError: true,
-    });
-  } finally {
-    state.sending = false;
-    saveThreads();
-    updateSendButton();
-    renderAll();
-  }
-}
-
-function selectBook(bookId) {
-  const thread = getActiveThread();
-  thread.bookId = bookId;
-  const cached = bookId != null ? state.chaptersByBook[bookId] : null;
-  thread.chapterId = cached && cached.length > 0 ? cached[0].id : null;
-  saveThreads();
-  if (bookId != null && (!cached || cached.length === 0)) {
-    fetchChapters(bookId);
-  }
-  renderAll();
-}
-
-function selectChapter(chapterId) {
-  const thread = getActiveThread();
-  thread.chapterId = chapterId;
-  showComposerHint('');
-  saveThreads();
-  renderAll();
-}
-
-function openIngestModal() {
-  closeSidebarOnMobile();
-  state.pickedFile = null;
-  el.ingestForm.reset();
-  el.dropzoneTitle.textContent = 'Choose a PDF file to upload';
-  el.dropzoneSub.textContent = 'Must be a text-layer PDF (not scanned images)';
+function setPickedPdfFile(file) {
+  state.pickedFile = file || null;
   el.ingestError.classList.add('hidden');
-  el.ingestSuccess.classList.add('hidden');
-  el.submitIngestBtn.classList.remove('hidden');
-  el.submitIngestBtn.disabled = false;
-  el.submitIngestBtn.textContent = 'Ingest book';
-  el.cancelModalBtn.textContent = 'Cancel';
-  el.ingestModal.classList.remove('hidden');
+  if (file) {
+    el.dropzoneTitle.textContent = 'Selected PDF';
+    el.dropzoneSub.textContent = `${file.name} · ${(file.size / 1048576).toFixed(1)} MB`;
+    if (!el.bookNameInput.value.trim()) {
+      el.bookNameInput.value = file.name.replace(/\.pdf$/i, '').slice(0, 50);
+    }
+  } else {
+    el.dropzoneTitle.textContent = 'Drag a PDF here, or choose a file';
+    el.dropzoneSub.textContent = 'PDF files only';
+  }
 }
 
-function closeIngestModal() {
-  el.ingestModal.classList.add('hidden');
-}
-
-// Event Listeners
-el.collapseSidebarBtn.addEventListener('click', () => {
-  state.sidebarOpen = false;
-  renderSidebarToggle();
-});
-
-el.sidebarBackdrop.addEventListener('click', () => {
-  state.sidebarOpen = false;
-  renderSidebarToggle();
-});
-
-el.expandSidebarBtn.addEventListener('click', () => {
-  state.sidebarOpen = true;
-  renderSidebarToggle();
-});
-
-window.addEventListener('resize', renderSidebarToggle);
+// Event bindings
+el.brandBtn.addEventListener('click', () => setView('bank'));
+el.tabBankBtn.addEventListener('click', () => setView('bank'));
+el.tabUploadBtn.addEventListener('click', () => setView('upload'));
+el.emptyUploadBtn.addEventListener('click', () => setView('upload'));
+el.cancelUploadBtn.addEventListener('click', () => setView('bank'));
 
 el.themeToggleBtn.addEventListener('click', () => {
   state.theme = state.theme === 'light' ? 'dark' : 'light';
@@ -731,187 +914,178 @@ el.themeToggleBtn.addEventListener('click', () => {
   renderTheme();
 });
 
-el.newChatBtn.addEventListener('click', () => {
-  const curr = getActiveThread();
-  const next = createThread(curr.bookId, curr.chapterId);
-  state.threads.unshift(next);
-  state.activeThreadId = next.id;
-  saveThreads();
-  closeSidebarOnMobile();
-  renderAll();
+el.qbBookSelect.addEventListener('change', (e) => {
+  state.qbFilters.bookId = e.target.value;
+  state.qbFilters.chapterId = '';
+  state.bankPage = 1;
+  state.uploadNotice = '';
+  state.generationBatch = [];
+  state.generateError = null;
+  state.failedChapter = null;
+
+  const bookIdNum = state.qbFilters.bookId ? Number(state.qbFilters.bookId) : null;
+  const tasks = [fetchSavedQuestions()];
+  if (bookIdNum != null && !state.chaptersByBook[bookIdNum]) {
+    tasks.push(fetchChaptersForBook(bookIdNum));
+  }
+  Promise.all(tasks);
 });
 
-el.refreshBooksBtn.addEventListener('click', fetchBooks);
-el.openIngestSidebarBtn.addEventListener('click', openIngestModal);
-el.composerUploadBtn.addEventListener('click', openIngestModal);
-el.closeModalBtn.addEventListener('click', closeIngestModal);
-el.cancelModalBtn.addEventListener('click', closeIngestModal);
+el.qbChapterSelect.addEventListener('change', (e) => {
+  state.qbFilters.chapterId = e.target.value;
+  state.bankPage = 1;
+  state.uploadNotice = '';
+  state.generationBatch = [];
+  state.generateError = null;
+  state.failedChapter = null;
+  fetchSavedQuestions();
+});
 
-el.threadList.addEventListener('click', (e) => {
-  const delBtn = e.target.closest('[data-del-thread]');
-  if (delBtn) {
-    const id = delBtn.getAttribute('data-del-thread');
-    state.threads = state.threads.filter((t) => t.id !== id);
-    if (state.threads.length === 0) state.threads.push(createThread());
-    if (state.activeThreadId === id) state.activeThreadId = state.threads[0].id;
-    saveThreads();
-    renderAll();
+el.qbDifficultySelect.addEventListener('change', (e) => {
+  state.qbFilters.difficulty = e.target.value;
+  state.bankPage = 1;
+  fetchSavedQuestions();
+});
+
+el.qbTypeSelect.addEventListener('change', (e) => {
+  state.qbFilters.type = e.target.value;
+  state.bankPage = 1;
+  fetchSavedQuestions();
+});
+
+el.qbClearFiltersBtn.addEventListener('click', () => {
+  state.qbFilters = { bookId: '', chapterId: '', difficulty: '', type: '' };
+  state.bankPage = 1;
+  state.uploadNotice = '';
+  state.generationBatch = [];
+  state.generateError = null;
+  state.failedChapter = null;
+  fetchSavedQuestions();
+});
+
+el.readChapterBtn.addEventListener('click', () => {
+  const ch = getSelectedFilterChapter();
+  if (ch) openReader(ch);
+});
+
+el.generateChapterBtn.addEventListener('click', () => {
+  const ch = getSelectedFilterChapter();
+  if (ch) generateForChapter(ch);
+});
+
+el.retryGenerateBtn.addEventListener('click', () => {
+  if (state.failedChapter) generateForChapter(state.failedChapter);
+});
+
+el.qbToggleAnswersBtn.addEventListener('click', () => {
+  const allOpen =
+    state.bankItems.length > 0 && state.bankItems.every((q) => Boolean(state.openAnswers[q.id]));
+  state.bankItems.forEach((q) => {
+    state.openAnswers[q.id] = !allOpen;
+  });
+  renderBankView();
+});
+
+el.qbPrintBtn.addEventListener('click', () => {
+  window.print();
+});
+
+el.qbCopyBtn.addEventListener('click', async () => {
+  if (state.bankItems.length === 0) return;
+  const ok = await copyText(formatQuestionsPlainText(state.bankItems));
+  if (ok) {
+    state.copiedAll = true;
+    renderBankView();
+    setTimeout(() => {
+      state.copiedAll = false;
+      renderBankView();
+    }, 1800);
+  }
+});
+
+el.qbRefreshBtn.addEventListener('click', () => {
+  state.uploadNotice = '';
+  state.generationBatch = [];
+  fetchBooks();
+  fetchSavedQuestions();
+});
+
+el.questionBankList.addEventListener('click', (e) => {
+  const toggleBtn = e.target.closest('[data-q-toggle]');
+  if (toggleBtn) {
+    const id = toggleBtn.getAttribute('data-q-toggle');
+    state.openAnswers[id] = !state.openAnswers[id];
+    renderBankView();
     return;
   }
 
-  const item = e.target.closest('[data-thread-id]');
-  if (item) {
-    state.activeThreadId = item.getAttribute('data-thread-id');
-    const thread = getActiveThread();
-    if (thread.bookId != null && !state.chaptersByBook[thread.bookId]) {
-      fetchChapters(thread.bookId);
-    }
-    closeSidebarOnMobile();
-    renderAll();
+  if (e.target.closest('[data-inline-generate]')) {
+    const ch = getSelectedFilterChapter();
+    if (ch) generateForChapter(ch);
   }
 });
 
-el.booksContainer.addEventListener('click', (e) => {
-  if (e.target.closest('#emptyUploadBtn')) {
-    openIngestModal();
-    return;
-  }
-  const btn = e.target.closest('[data-book-id]');
-  if (btn) {
-    selectBook(Number(btn.getAttribute('data-book-id')));
-  }
+el.qbPrevBtn.addEventListener('click', () => {
+  if (state.bankPage <= 1) return;
+  state.bankPage -= 1;
+  fetchSavedQuestions();
 });
 
-el.chaptersContainer.addEventListener('click', (e) => {
-  const readBtn = e.target.closest('[data-read-chapter]');
-  if (readBtn) {
-    const id = Number(readBtn.getAttribute('data-read-chapter'));
-    const thread = getActiveThread();
-    const ch = (state.chaptersByBook[thread.bookId] || []).find((c) => c.id === id);
-    if (ch) openReader(ch);
-    return;
-  }
-
-  const selectBtn = e.target.closest('[data-chapter-id]');
-  if (selectBtn) {
-    selectChapter(Number(selectBtn.getAttribute('data-chapter-id')));
-    closeSidebarOnMobile();
-  }
+el.qbNextBtn.addEventListener('click', () => {
+  if (state.bankItems.length < QB_PAGE_SIZE) return;
+  state.bankPage += 1;
+  fetchSavedQuestions();
 });
 
-el.bookSelect.addEventListener('change', (e) => {
-  selectBook(e.target.value ? Number(e.target.value) : null);
+el.readerOverlay.addEventListener('click', (e) => {
+  if (e.target === el.readerOverlay) closeReader();
 });
 
-el.chapterSelect.addEventListener('change', (e) => {
-  selectChapter(e.target.value ? Number(e.target.value) : null);
-});
-
-el.modeSelect.addEventListener('change', (e) => {
-  state.mode = e.target.value;
-});
-
-el.headerReaderBtn.addEventListener('click', () => {
-  const thread = getActiveThread();
-  const chapters = state.chaptersByBook[thread.bookId] || [];
-  const ch = chapters.find((c) => c.id === thread.chapterId);
-  if (!ch) return;
-  if (state.readerChapter && state.readerChapter.id === ch.id) {
-    state.readerChapter = null;
-    el.artifactPane.classList.add('hidden');
-    renderHeader();
-  } else {
-    openReader(ch);
-  }
-});
-
-el.starterGrid.addEventListener('click', (e) => {
-  const card = e.target.closest('[data-starter-idx]');
-  if (!card) return;
-  const starter = STARTER_PROMPTS[Number(card.getAttribute('data-starter-idx'))];
-  if (!starter) return;
-  state.mode = starter.mode;
-  renderComposerSelects();
-  handleSend(starter.prompt);
-});
-
-el.messageColumn.addEventListener('click', async (e) => {
-  const copyBtn = e.target.closest('[data-copy-msg]');
-  if (copyBtn) {
-    const id = copyBtn.getAttribute('data-copy-msg');
-    const msg = getActiveThread().messages.find((m) => m.id === id);
-    if (msg) {
-      await navigator.clipboard.writeText(msg.content);
-      copyBtn.textContent = 'Copied';
-      setTimeout(() => {
-        copyBtn.textContent = 'Copy';
-      }, 1500);
-    }
-    return;
-  }
-
-  const openBtn = e.target.closest('[data-open-chapter]');
-  if (openBtn) {
-    const id = Number(openBtn.getAttribute('data-open-chapter'));
-    const allChapters = Object.values(state.chaptersByBook).flat();
-    const ch = allChapters.find((c) => c.id === id) || { id, name: `Chapter #${id}` };
-    openReader(ch);
-  }
-});
-
-el.composerInput.addEventListener('input', () => {
-  resizeTextarea();
-  updateSendButton();
-});
-
-el.composerInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    handleSend(el.composerInput.value);
-  }
-});
-
-el.sendBtn.addEventListener('click', () => handleSend(el.composerInput.value));
-
-el.artifactCloseBtn.addEventListener('click', () => {
-  state.readerChapter = null;
-  el.artifactPane.classList.add('hidden');
-  renderHeader();
-});
+el.artifactCloseBtn.addEventListener('click', closeReader);
 
 el.artifactCopyBtn.addEventListener('click', async () => {
-  if (!state.readerContent) return;
-  await navigator.clipboard.writeText(state.readerContent);
-  el.artifactCopyBtn.title = 'Copied!';
-  setTimeout(() => {
-    el.artifactCopyBtn.title = 'Copy chapter text';
-  }, 1500);
+  const ok = await copyText(state.readerContent);
+  if (ok) {
+    state.readerCopied = true;
+    renderReader();
+    setTimeout(() => {
+      state.readerCopied = false;
+      renderReader();
+    }, 1800);
+  }
 });
 
-el.artifactQuizBtn.addEventListener('click', () => {
-  if (!state.readerChapter) return;
-  selectChapter(state.readerChapter.id);
-  if (isMobileViewport()) {
-    state.readerChapter = null;
-    el.artifactPane.classList.add('hidden');
-    renderHeader();
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.readerOpen) {
+    closeReader();
   }
-  el.composerInput.value = `Generate 10 mixed practice questions from "${state.readerChapter.name}".`;
-  resizeTextarea();
-  updateSendButton();
-  el.composerInput.focus();
 });
 
 el.pdfFileInput.addEventListener('change', (e) => {
   const file = e.target.files && e.target.files[0];
-  state.pickedFile = file || null;
-  el.ingestError.classList.add('hidden');
+  setPickedPdfFile(file || null);
+});
+
+el.pdfDropzone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  el.pdfDropzone.classList.add('drag-over');
+});
+
+el.pdfDropzone.addEventListener('dragleave', () => {
+  el.pdfDropzone.classList.remove('drag-over');
+});
+
+el.pdfDropzone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  el.pdfDropzone.classList.remove('drag-over');
+  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
   if (file) {
-    el.dropzoneTitle.textContent = file.name;
-    el.dropzoneSub.textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
-    if (!el.bookNameInput.value.trim()) {
-      el.bookNameInput.value = file.name.replace(/\.pdf$/i, '').slice(0, 50);
+    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+      el.ingestError.textContent = 'Please choose a PDF file.';
+      el.ingestError.classList.remove('hidden');
+      return;
     }
+    setPickedPdfFile(file);
   }
 });
 
@@ -919,51 +1093,142 @@ el.ingestForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   el.ingestError.classList.add('hidden');
 
-  if (!state.pickedFile) {
-    el.ingestError.textContent = 'Please choose a PDF textbook file.';
-    el.ingestError.classList.remove('hidden');
-    return;
-  }
-  if (!el.bookNameInput.value.trim()) {
-    el.ingestError.textContent = 'Please enter a book name.';
+  const bookName = el.bookNameInput.value.trim();
+  if (!state.pickedFile || !bookName) {
+    el.ingestError.textContent = 'Please choose a PDF and enter the textbook name.';
     el.ingestError.classList.remove('hidden');
     return;
   }
 
   const fd = new FormData();
   fd.append('file', state.pickedFile);
-  fd.append('name', el.bookNameInput.value.trim());
+  fd.append('name', bookName);
   if (el.bookSubjectInput.value.trim()) fd.append('subject', el.bookSubjectInput.value.trim());
   if (el.bookGradeInput.value) fd.append('grade', el.bookGradeInput.value);
 
-  el.submitIngestBtn.disabled = true;
-  el.submitIngestBtn.textContent = 'Ingesting PDF…';
+  state.uploadBusy = true;
+  state.uploadSteps = [
+    { label: 'Uploading the PDF', status: 'active' },
+    { label: 'Finding chapters', status: 'waiting' },
+  ];
+  renderUploadView();
 
   try {
-    const payload = await apiJson('/books/ingest', { method: 'POST', body: fd });
-    const toc = payload.data || [];
-    const preview = toc
-      .slice(0, 8)
-      .map(
-        ([title, page]) =>
-          `<li><span class="truncate">${escapeHtml(title)}</span><span class="toc-page">p. ${page + 1}</span></li>`,
-      )
-      .join('');
-    el.ingestSuccess.innerHTML = `
-      <div class="ingest-success-title">✓ Ingested ${toc.length} chapters</div>
-      <ul class="toc-preview">${preview}</ul>
-    `;
-    el.ingestSuccess.classList.remove('hidden');
-    el.submitIngestBtn.classList.add('hidden');
-    el.cancelModalBtn.textContent = 'Done';
-    await fetchBooks();
+    const prevIds = new Set(state.books.map((b) => b.id));
+    await apiJson('/books/ingest', { method: 'POST', body: fd });
+    state.uploadSteps[0].status = 'done';
+    state.uploadSteps[1].status = 'active';
+    renderUploadView();
+
+    const booksPayload = await apiJson('/books/?page=1&size=50');
+    const latestBooks = Array.isArray(booksPayload.data) ? booksPayload.data : [];
+    state.books = latestBooks;
+
+    const newBook =
+      latestBooks.find((b) => !prevIds.has(b.id) && b.name === bookName) ||
+      latestBooks.filter((b) => !prevIds.has(b.id)).sort((a, b) => b.id - a.id)[0] ||
+      latestBooks.filter((b) => b.name === bookName).sort((a, b) => b.id - a.id)[0] ||
+      null;
+
+    let chapters = [];
+    if (newBook) {
+      chapters = await fetchChaptersForBook(newBook.id, { silent: true });
+    }
+    state.uploadSteps[1].status = 'done';
+
+    const chapterSteps = chapters.map((ch) => ({
+      chapter: ch,
+      label: `Questions for ${ch.name}`,
+      status: 'active',
+    }));
+    state.uploadSteps = state.uploadSteps.concat(chapterSteps);
+    renderUploadView();
+
+    let succeededCount = 0;
+    let totalGeneratedQuestions = 0;
+    let totalUploadTokens = 0;
+    const aggregatedQuestions = [];
+    const batchRecords = [];
+    let firstFailedChapter = null;
+    let firstFailureMsg = '';
+
+    await Promise.all(
+      chapterSteps.map(async (stepObj, index) => {
+        try {
+          const payload = await apiJson('/questions/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chapter_id: Number(stepObj.chapter.id) }),
+          });
+          const data = payload.data || {};
+          const rec = recordChapterGeneration(stepObj.chapter, data);
+          if (rec) batchRecords[index] = rec;
+          const qs = Array.isArray(data.questions) ? data.questions : [];
+          aggregatedQuestions.push(...qs);
+          totalGeneratedQuestions += qs.length;
+          totalUploadTokens += Number(data.total_tokens || 0);
+          const summary = summarizeQuestions(qs);
+          const summaryLine = formatSummaryLine(summary);
+          const tokenParts = [];
+          if (data.total_tokens != null) {
+            tokenParts.push(
+              `${formatNumber(data.total_tokens)} tokens (${formatNumber(data.input_tokens)} in · ${formatNumber(data.output_tokens)} out)`,
+            );
+          }
+          if (data.response_time_ms != null) {
+            tokenParts.push(formatDuration(data.response_time_ms));
+          }
+          stepObj.meta = `${qs.length} questions${summaryLine ? ` (${summaryLine})` : ''}${tokenParts.length ? ` · ${tokenParts.join(' · ')}` : ''}`;
+          stepObj.status = 'done';
+          succeededCount += 1;
+        } catch (err) {
+          stepObj.status = 'failed';
+          stepObj.meta = err.message || 'Generation failed.';
+          if (!firstFailedChapter) {
+            firstFailedChapter = stepObj.chapter;
+            firstFailureMsg = err.message || 'Generation failed.';
+          }
+        }
+        renderUploadView();
+      }),
+    );
+
+    state.uploadBusy = false;
+    state.generationBatch = batchRecords.filter(Boolean);
+    state.view = 'bank';
+    state.qbFilters = {
+      bookId: newBook ? String(newBook.id) : '',
+      chapterId: '',
+      difficulty: '',
+      type: '',
+    };
+    state.bankPage = 1;
+
+    const overallSummary = formatSummaryLine(summarizeQuestions(aggregatedQuestions));
+    const overallTokenText =
+      totalUploadTokens > 0 ? ` · ${formatNumber(totalUploadTokens)} total tokens` : '';
+
+    if (chapters.length === 0) {
+      state.uploadNotice = '<strong>Upload complete.</strong> Textbook uploaded, no chapters detected.';
+    } else if (succeededCount === chapters.length) {
+      state.uploadNotice = `<strong>Upload complete.</strong> Generated ${totalGeneratedQuestions} questions across all ${chapters.length} ${chapters.length === 1 ? 'chapter' : 'chapters'}${overallSummary ? ` (${escapeHtml(overallSummary)})` : ''}${escapeHtml(overallTokenText)}.`;
+    } else {
+      state.uploadNotice = `<strong>Upload complete.</strong> Generated ${totalGeneratedQuestions} questions across ${succeededCount} of ${chapters.length} chapters${overallSummary ? ` (${escapeHtml(overallSummary)})` : ''}${escapeHtml(overallTokenText)}.`;
+      state.failedChapter = firstFailedChapter;
+      state.generateError = firstFailureMsg;
+    }
+
+    renderAll();
+    await fetchSavedQuestions();
   } catch (err) {
-    el.ingestError.textContent = err.message || 'Failed to ingest PDF.';
+    state.uploadBusy = false;
+    el.ingestError.textContent = err.message || 'Failed to upload PDF.';
     el.ingestError.classList.remove('hidden');
-    el.submitIngestBtn.disabled = false;
-    el.submitIngestBtn.textContent = 'Ingest book';
+    renderUploadView();
   }
 });
 
+// Initial load
 renderAll();
 fetchBooks();
+fetchSavedQuestions();

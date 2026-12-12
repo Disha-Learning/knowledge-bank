@@ -1,9 +1,10 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import DateTime, Enum as SAEnum, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+from app.enums import QuestionDifficulty, QuestionType
 
 
 class DefaultMixin:
@@ -39,6 +40,23 @@ class Question(DefaultMixin, Base):
     
     id: Mapped[int] = mapped_column(primary_key=True)
     chapter_id: Mapped[int] = mapped_column(ForeignKey("chapters.id"))
+    difficulty: Mapped[QuestionDifficulty] = mapped_column(
+        SAEnum(
+            QuestionDifficulty,
+            values_callable=lambda enum_cls: [item.value for item in enum_cls],
+            native_enum=False,
+            length=20,
+        )
+    )
+    type: Mapped[QuestionType] = mapped_column(
+        SAEnum(
+            QuestionType,
+            values_callable=lambda enum_cls: [item.value for item in enum_cls],
+            native_enum=False,
+            length=20,
+        )
+    )
     question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text)
 
     chapter: Mapped["Chapter"] = relationship(back_populates="questions")

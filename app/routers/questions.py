@@ -1,11 +1,26 @@
-from fastapi import APIRouter
+from typing import Annotated
 
-from app.schemas import AskAIRequest, AskAIResponse, GlobalResponse
+from fastapi import APIRouter, Query
+
+from app.schemas import (
+    GenerateQuestionsRequest,
+    GenerateQuestionsResponse,
+    GetQuestionsRequest,
+    GlobalResponse,
+    QuestionOut,
+)
 from app.services import questions_service
 
 router = APIRouter(prefix="/questions")
 
 
-@router.post("/ask")
-async def ask(req: AskAIRequest) -> GlobalResponse[AskAIResponse]:
-    return await questions_service.ask(req)
+@router.get("/")
+async def get_questions(
+    params: Annotated[GetQuestionsRequest, Query()],
+) -> GlobalResponse[list[QuestionOut]]:
+    return await questions_service.get_questions(params)
+
+
+@router.post("/generate")
+async def generate(req: GenerateQuestionsRequest) -> GlobalResponse[GenerateQuestionsResponse]:
+    return await questions_service.generate(req)

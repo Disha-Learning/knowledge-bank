@@ -30,7 +30,11 @@ async def ingest_book(file: UploadFile, meta: IngestBookRequest) -> GlobalRespon
         s.add(book)
         
         for (title, content) in book_map:
-            chp = Chapter(book=book, name=title, content=content)
+            chp = Chapter(
+                book=book,
+                name=title.replace("\x00", ""),
+                content=content.replace("\x00", ""),
+            )
             s.add(chp)
     
     return GlobalResponse(data=toc)
