@@ -214,17 +214,21 @@ knowledge-bank/
 │       ├── chat_agent.py          # Gemini model & structured agent setup
 │       ├── pdf_parser.py          # PDF validation, TOC extraction, text cleaner
 │       └── questions_service.py   # Question generation, persistence, and filtering
-└── static/
-    ├── index.html                 # Question Bank, Upload Textbook, & Reader markup
-    ├── styles.css                 # Light/dark theme, custom loaders, responsive layout
-    └── app.js                     # Client state, parallel upload generation, summaries
+├── static/
+│   ├── index.html                 # Question Bank, Upload Textbook, & Reader markup
+│   ├── styles.css                 # Light/dark theme, custom loaders, responsive layout
+│   └── app.js                     # Client state, parallel upload generation, summaries
+└── tests/                         # Unit, service, FastAPI route, & frontend tests
 ```
 
 ## 🔧 Development
 
-No test suite directory or CI workflow is configured yet; syntax and mapper checks can be run with:
+Run the test suite with `unittest` (no extra test packages required; PostgreSQL and Gemini calls are isolated in unit/route tests):
 
 ```powershell
+# Run all tests (40 tests)
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+
 # Verify Python syntax and SQLAlchemy ORM mappers
 .\.venv\Scripts\python.exe -m py_compile main.py app/config.py app/db.py app/enums.py app/models.py app/schemas.py app/routers/books.py app/routers/chapters.py app/routers/questions.py app/services/books_service.py app/services/chapters_service.py app/services/chat_agent.py app/services/pdf_parser.py app/services/questions_service.py
 .\.venv\Scripts\python.exe -c "from sqlalchemy.orm import configure_mappers; import main, app.models; configure_mappers()"
