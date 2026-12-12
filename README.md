@@ -2,13 +2,12 @@
 
 # 📚 Knowledge Bank
 
-**Textbook PDF ingestion and chapter-grounded test generation powered by FastAPI, PostgreSQL, and Gemini.**
+**Textbook PDF ingestion, bulk chapter-grounded question generation, and a searchable Question Bank powered by FastAPI, PostgreSQL, and Gemini.**
 
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.165%2B-009688?logo=fastapi&logoColor=white)](main.py)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-SQLAlchemy%20Async-4169E1?logo=postgresql&logoColor=white)](app/db.py)
 [![LangChain](https://img.shields.io/badge/LangChain-1.5%2B-1C3C3C?logo=langchain&logoColor=white)](app/services/chat_agent.py)
-[![GitHub Repo](https://img.shields.io/badge/GitHub-Disha--Learning%2Fknowledge--bank-181717?logo=github&logoColor=white)](https://github.com/Disha-Learning/knowledge-bank)
 
 [What It Does](#-what-it-does) · [Architecture](#-architecture) · [Quick Start](#-quick-start) · [API Reference](#-api-reference) · [Project Structure](#-project-structure)
 
@@ -18,53 +17,56 @@
 
 ## 🎯 What It Does
 
-Knowledge Bank ingests textbook PDFs, detects chapter boundaries via Markdown headings, strips HTML/Markdown/PDF glyph noise, and stores each chapter as plain text in PostgreSQL. A LangChain + Gemini tutor agent (`create_agent`) answers conversational turns and generates chapter-grounded practice questions and MCQs while tracking per-turn token usage and response latency. FastAPI also serves a zero-build, mobile-friendly HTML/CSS/JS test-builder UI directly at `/`.
+Knowledge Bank ingests textbook PDFs, detects chapter boundaries via Markdown headings, strips HTML, Markdown, and PDF glyph noise, and stores each chapter as plain text in PostgreSQL. On generation, a structured LangChain + Gemini agent produces `mcq`, `short_answer`, and `long_answer` questions across `easy`, `medium`, and `hard` difficulties grounded strictly in the chapter text and saves them in the database. FastAPI also serves a zero-build web interface at `/` for uploading textbooks, generating questions across chapters in parallel, browsing saved questions, and reading extracted chapters.
 
 > [!IMPORTANT]
-> - **In-memory conversation state:** [`chat_agent.py`](app/services/chat_agent.py) uses LangGraph `InMemorySaver` and [`questions_service.py`](app/services/questions_service.py) tracks active chapters per `session_id` in process memory—server restarts clear chat history.
-> - **Schema updates:** [`main.py`](main.py) runs `Base.metadata.create_all` on boot, which creates missing tables (`books`, `chapters`, `questions`) but does not alter existing columns.
-> - **PDF validation & model ID:** [`validate_pdf`](app/services/pdf_parser.py) currently enforces the `%PDF` magic-byte header (password and scanned-text checks are commented out), and [`chat_agent.py`](app/services/chat_agent.py) targets `google_genai:gemini-3.5-flash-lite`.
+> - **Schema setup:** [`main.py`](main.py) runs `Base.metadata.create_all` on startup, which creates missing tables (`books`, `chapters`, `questions`) but does not alter existing columns.
+> - **PDF extraction & checks:** [`validate_pdf`](app/services/pdf_parser.py) checks `%PDF` magic bytes (password and scanned-text checks are commented out), [`get_chapter_list`](app/services/pdf_parser.py) splits on `#` Markdown headings, and `strip_html_and_markdown` collapses whitespace into single spaces.
+> - **Model configuration:** [`chat_agent.py`](app/services/chat_agent.py) targets `google_genai:gemini-3.5-flash-lite` using structured `QuestionSet` output and [`tutor.md`](app/prompts/tutor.md).
 
 ## ✨ Features
 
 | Feature | Implementation |
 |---|---|
-| 📄 **PDF Chapter Ingestion** | Parses PDFs with PyMuPDF / `pymupdf4llm`, splits chapters by `#` headings, and strips HTML, Markdown, newlines, and PUA glyphs before saving. |
-| 🤖 **Chapter-Grounded Test AI** | Injects `<chapter>` text on the first turn (or chapter switch) for a `session_id` and follows [`tutor.md`](app/prompts/tutor.md) for questions, MCQs, and greetings. |
-| 📊 **Token & Latency Telemetry** | Returns `input_tokens`, `output_tokens`, `cached_tokens`, `total_tokens`, and `response_time_ms` in every `POST /questions/ask` response. |
-| 💬 **Built-in Web UI** | Zero-build static HTML/CSS/JS app served at `/` with dark/light themes, mobile drawer navigation, PDF upload modal, and a side-by-side chapter reader. |
+| 📄 **PDF Chapter Ingestion** | Converts PDFs with PyMuPDF and `pymupdf4llm`, detects chapter headings, strips markup/noise and `0x00` bytes, and stores `Book` + `Chapter` rows. |
+| 🧠 **Structured Question Generation** | Generates typed `QuestionSet` batches (`mcq`, `short_answer`, `long_answer` × `easy`, `medium`, `hard`) strictly from `<chapter>` text and persists them to `questions`. |
+| 🔍 **Filterable Question Bank** | Paginated retrieval (`GET /questions/`) filterable by textbook, chapter, difficulty, and question type. |
+| 📊 **Per-Chapter Token & Timing Response** | Returns `input_tokens`, `output_tokens`, `cached_tokens`, `total_tokens`, and `response_time_ms` in every `POST /questions/generate` response. |
+| 🖥️ **Disha Learning Web UI** | Vanilla HTML/CSS/JS workspace at `/` with light/dark mode, parallel multi-chapter upload progress, returned-question summaries, print/copy tools, mobile bottom navigation, and a Chapter Reader drawer. |
 
 ## 🏗 Architecture
 
 ```mermaid
 flowchart LR
-    UI["Web UI / Client"] -->|"GET / & /static/*"| Static["StaticFiles (static/)"]
-    UI -->|"POST /books/ingest & GET /books/"| Books["books.py -> books_service"]
-    UI -->|"GET /chapters/ & /content/{id}"| Chapters["chapters.py -> chapters_service"]
-    UI -->|"POST /questions/ask"| Questions["questions.py -> questions_service"]
+    UI["Web UI / Client"] -->|"GET / and /static/*"| Static["StaticFiles (static/)"]
+    UI -->|"POST /books/ingest and GET /books/"| Books["books.py -> books_service"]
+    UI -->|"GET /chapters/ and /content/id"| Chapters["chapters.py -> chapters_service"]
+    UI -->|"POST /questions/generate and GET /questions/"| Questions["questions.py -> questions_service"]
 
     Books --> Parser["pdf_parser.py (PyMuPDF + cleaner)"]
     Books --> DB[("PostgreSQL (AsyncSessionLocal)")]
     Chapters --> DB
     Questions --> Chapters
-    Questions --> Agent["chat_agent.py (LangGraph + InMemorySaver)"]
+    Questions --> DB
+    Questions --> Agent["chat_agent.py (create_agent -> QuestionSet)"]
     Agent --> Gemini["Google Gemini API"]
 ```
 
 | Layer | Module | Responsibility |
 |---|---|---|
-| Entry & Static | [`main.py`](main.py) | Lifespan DB table creation, `no-store` cache headers for `/static/*`, router mounting, serves `static/index.html` at `/`. |
+| Entry & Static | [`main.py`](main.py) | Lifespan table creation, `no-store` headers on `/` and `/static/*`, router registration, serves `static/index.html` at `/`. |
 | Routers | [`app/routers/`](app/routers) | FastAPI route handlers for `/books`, `/chapters`, and `/questions`. |
-| Services | [`app/services/`](app/services) | PDF parsing/cleaning, async DB queries, and LangGraph agent invocation + token tracking. |
-| Prompts | [`app/prompts/tutor.md`](app/prompts/tutor.md) | System instructions for question generation, MCQs, boundaries, and casual greetings. |
-| Persistence | [`app/models.py`](app/models.py) | SQLAlchemy ORM models (`Book`, `Chapter`, `Question`) with `DefaultMixin` audit fields. |
+| Services | [`app/services/`](app/services) | PDF parsing/cleaning, async DB queries, `0x00` byte sanitization, structured LLM generation, and token metrics. |
+| Enums & Schemas | [`app/enums.py`](app/enums.py), [`app/schemas.py`](app/schemas.py) | `QuestionDifficulty`, `QuestionType`, `GlobalResponse`, and request/response Pydantic models. |
+| Prompts | [`app/prompts/tutor.md`](app/prompts/tutor.md) | Bulk generation instructions across question types, difficulties, MCQ formatting, and grounding rules. |
+| Persistence | [`app/models.py`](app/models.py) | SQLAlchemy ORM models (`Book`, `Chapter`, `Question`) with `DefaultMixin` audit timestamps and `SAEnum` fields. |
 
 ## 🚀 Quick Start
 
 ### 1. Prerequisites
 
 - **Python 3.12+** (`.python-version`: `3.12`)
-- **uv** (or `pip` with `pyproject.toml`)
+- **uv** (or another tool installing from `pyproject.toml`)
 - **PostgreSQL** database accessible over `psycopg` async driver
 - **Google Gemini API key**
 
@@ -97,7 +99,7 @@ Open **`http://127.0.0.1:8000/`** for the web UI, or **`http://127.0.0.1:8000/do
 
 ### 4. Verify It Works
 
-List books or ingest a textbook PDF:
+List ingested textbooks:
 
 ```bash
 curl --location "http://127.0.0.1:8000/books/?page=1&size=10"
@@ -109,12 +111,12 @@ Expected response shape (`GlobalResponse`):
 {"success":true,"data":[],"error":null,"trace_id":null}
 ```
 
-Ask the AI to generate a question from an ingested chapter (`chapter_id: 1`):
+Generate questions for an ingested chapter (`chapter_id: 1`):
 
 ```bash
-curl --location "http://127.0.0.1:8000/questions/ask" \
+curl --location "http://127.0.0.1:8000/questions/generate" \
   --header "Content-Type: application/json" \
-  --data '{"input":"Generate 2 short questions","session_id":"demo-1","chapter_id":1}'
+  --data '{"chapter_id":1}'
 ```
 
 Expected response shape:
@@ -123,12 +125,19 @@ Expected response shape:
 {
   "success": true,
   "data": {
-    "answer": "1. ...",
-    "input_tokens": 1200,
-    "output_tokens": 45,
+    "questions": [
+      {
+        "difficulty": "easy",
+        "type": "mcq",
+        "question": "...\nA. ...\nB. ...\nC. ...\nD. ...",
+        "answer": "B. ..."
+      }
+    ],
+    "input_tokens": 3200,
+    "output_tokens": 1850,
     "cached_tokens": 0,
-    "total_tokens": 1245,
-    "response_time_ms": 840
+    "total_tokens": 5050,
+    "response_time_ms": 4200
   },
   "error": null,
   "trace_id": null
@@ -137,14 +146,15 @@ Expected response shape:
 
 ## 📡 API Reference
 
-All endpoints wrap results in `GlobalResponse[T]` (`success`, `data`, `error`, `trace_id`).
+All API endpoints wrap results in `GlobalResponse[T]` (`success`, `data`, `error`, `trace_id`).
 
 <details open>
-<summary><strong>Questions &amp; AI — <code>/questions</code></strong></summary>
+<summary><strong>Questions — <code>/questions</code></strong></summary>
 
 | Method | Path | Request | Response `data` |
 |---|---|---|---|
-| `POST` | `/questions/ask` | JSON `AskAIRequest`: `input` (`str`), `session_id` (`str`), `chapter_id` (`int`) | `AskAIResponse`: `answer`, `input_tokens`, `output_tokens`, `cached_tokens`, `total_tokens`, `response_time_ms` |
+| `GET` | `/questions/` | Query: `page` (`1`), `size` (`20`), `chapter_id`, `book_id`, `difficulty` (`easy`\|`medium`\|`hard`), `type` (`mcq`\|`short_answer`\|`long_answer`) | `list[QuestionOut]` (`id`, `chapter_id`, `difficulty`, `type`, `question`, `answer`) |
+| `POST` | `/questions/generate` | JSON `GenerateQuestionsRequest`: `chapter_id` (`int`) | `GenerateQuestionsResponse` (`questions`, `input_tokens`, `output_tokens`, `cached_tokens`, `total_tokens`, `response_time_ms`) |
 
 </details>
 
@@ -164,7 +174,7 @@ All endpoints wrap results in `GlobalResponse[T]` (`success`, `data`, `error`, `
 | Method | Path | Request | Response `data` / Output |
 |---|---|---|---|
 | `GET` | `/chapters/` | Query: `book_id` (`int \| None`) | `list[ChapterOut]` (`id`, `name`) |
-| `GET` | `/chapters/content/{chapter_id}` | Path: `chapter_id` (`int`) | `str` (cleaned plain-text chapter content) |
+| `GET` | `/chapters/content/{chapter_id}` | Path: `chapter_id` (`int`) | `str` (cleaned chapter text) |
 | `GET` | `/` | — | Serves [`static/index.html`](static/index.html) |
 
 </details>
@@ -176,7 +186,7 @@ All endpoints wrap results in `GlobalResponse[T]` (`success`, `data`, `error`, `
 | Web Framework | FastAPI (`>=0.165.0`), Uvicorn (`>=0.54.0`), Pydantic Settings (`>=2.16.3`) |
 | Database & ORM | PostgreSQL, SQLAlchemy Async (`>=2.1.9`), `psycopg[binary]` (`>=3.3.9`), Alembic (`>=1.20.1`) |
 | PDF Processing | PyMuPDF (`>=2.2`), `pymupdf-layout` (`>=2.2`), `pymupdf4llm` (`>=2.2`) |
-| AI Orchestration | LangChain (`>=1.5.2`), `langchain-google-genai` (`>=4.5.3`), LangGraph `InMemorySaver` |
+| AI Orchestration | LangChain (`>=1.5.2`), `langchain-google-genai` (`>=4.5.3`) |
 | Frontend | Vanilla HTML, CSS, JavaScript ([`static/`](static)) |
 
 ## 📁 Project Structure
@@ -188,34 +198,36 @@ knowledge-bank/
 ├── app/
 │   ├── config.py                  # Required env settings (.env)
 │   ├── db.py                      # Async SQLAlchemy engine & session factory
+│   ├── enums.py                   # QuestionDifficulty and QuestionType enums
 │   ├── models.py                  # Book, Chapter, Question ORM models
 │   ├── schemas.py                 # Request/response Pydantic schemas
 │   ├── prompts/
 │   │   ├── loader.py              # Cached Markdown prompt loader
-│   │   └── tutor.md               # Tutor & question-generation prompt
+│   │   └── tutor.md               # Bulk question-generation system prompt
 │   ├── routers/
 │   │   ├── books.py               # /books endpoints
 │   │   ├── chapters.py            # /chapters endpoints
-│   │   └── questions.py           # /questions/ask endpoint
+│   │   └── questions.py           # /questions/generate and /questions/ endpoints
 │   └── services/
 │       ├── books_service.py       # Book listing & PDF chapter persistence
 │       ├── chapters_service.py    # Chapter listing & text retrieval
-│       ├── chat_agent.py          # Gemini model + LangGraph agent
+│       ├── chat_agent.py          # Gemini model & structured agent setup
 │       ├── pdf_parser.py          # PDF validation, TOC extraction, text cleaner
-│       └── questions_service.py   # Session chapter injection, token & time metrics
+│       └── questions_service.py   # Question generation, persistence, and filtering
 └── static/
-    ├── index.html                 # Test-builder UI markup
-    ├── styles.css                 # Slate/cobalt theme & mobile layout
-    └── app.js                     # Client state, reader pane, PDF upload, chat
+    ├── index.html                 # Question Bank, Upload Textbook, & Reader markup
+    ├── styles.css                 # Light/dark theme, custom loaders, responsive layout
+    └── app.js                     # Client state, parallel upload generation, summaries
 ```
 
 ## 🔧 Development
 
-No test suite directory or CI workflow is configured yet; syntax and import checks can be run with:
+No test suite directory or CI workflow is configured yet; syntax and mapper checks can be run with:
 
 ```powershell
-# Verify Python modules & ORM mappers
-uv run python -c "from sqlalchemy.orm import configure_mappers; import main, app.models; configure_mappers()"
+# Verify Python syntax and SQLAlchemy ORM mappers
+.\.venv\Scripts\python.exe -m py_compile main.py app/config.py app/db.py app/enums.py app/models.py app/schemas.py app/routers/books.py app/routers/chapters.py app/routers/questions.py app/services/books_service.py app/services/chapters_service.py app/services/chat_agent.py app/services/pdf_parser.py app/services/questions_service.py
+.\.venv\Scripts\python.exe -c "from sqlalchemy.orm import configure_mappers; import main, app.models; configure_mappers()"
 
 # Verify frontend JavaScript syntax (requires Node.js)
 node --check static/app.js
