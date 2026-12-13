@@ -92,3 +92,17 @@ class GetQuestionsRequest(BaseModel):
     book_id: int | None = None
     difficulty: QuestionDifficulty | None = None
     type: QuestionType | None = None
+
+
+class TestQuestionItem(BaseModel):
+    type: QuestionType
+    question: str
+    answer: str
+
+
+class GenerateTestPdfRequest(BaseModel):
+    title: str
+    grade: int | str | None = None
+    subject: str | None = None
+    show_answers: bool = True
+    questions: list[TestQuestionItem]
