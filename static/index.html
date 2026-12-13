@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/styles.css?v=19" />
+    <link rel="stylesheet" href="/static/styles.css?v=22" />
   </head>
   <body>
     <div id="kbRoot" class="kb" data-theme="light">
@@ -187,55 +187,133 @@
         <section id="bankView" class="work" aria-label="Question Bank">
           <!-- Left Column: Filters -->
           <div class="col noprint">
-            <section class="panel pad col" aria-label="Filters">
-              <h2 class="panel-heading">Filters</h2>
+            <details id="filtersPanel" class="panel panel-collapsible" open>
+              <summary class="panel-toggle">
+                <span class="panel-toggle-title">
+                  <span class="panel-heading">Filters</span>
+                  <span id="filtersStatusBadge" class="panel-badge hidden">Active</span>
+                </span>
+                <span class="panel-chevron" aria-hidden="true">▾</span>
+              </summary>
 
-              <label class="field" for="qbBookSelect">
-                Textbook
-                <select id="qbBookSelect">
-                  <option value="">All textbooks</option>
-                </select>
-              </label>
+              <div class="panel-body col">
+                <label class="field" for="qbBookSelect">
+                  Textbook
+                  <select id="qbBookSelect">
+                    <option value="">All textbooks</option>
+                  </select>
+                </label>
 
-              <label class="field" for="qbChapterSelect">
-                Chapter
-                <select id="qbChapterSelect">
-                  <option value="">All chapters</option>
-                </select>
-              </label>
+                <label class="field" for="qbChapterSelect">
+                  Chapter
+                  <select id="qbChapterSelect">
+                    <option value="">All chapters</option>
+                  </select>
+                </label>
 
-              <button id="readChapterBtn" type="button" class="btn hidden">
-                Read Chapter Text
-              </button>
+                <button id="readChapterBtn" type="button" class="btn hidden">
+                  Read Chapter Text
+                </button>
 
-              <button id="generateChapterBtn" type="button" class="btn primary hidden">
-                Generate Questions
-              </button>
+                <button id="generateChapterBtn" type="button" class="btn primary hidden">
+                  Generate Questions
+                </button>
 
-              <label class="field" for="qbDifficultySelect">
-                Difficulty
-                <select id="qbDifficultySelect">
-                  <option value="">Any difficulty</option>
-                  <option value="easy">Easy</option>
-                  <option value="medium">Medium</option>
-                  <option value="hard">Hard</option>
-                </select>
-              </label>
+                <label class="field" for="qbDifficultySelect">
+                  Difficulty
+                  <select id="qbDifficultySelect">
+                    <option value="">Any difficulty</option>
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                </label>
 
-              <label class="field" for="qbTypeSelect">
-                Question Type
-                <select id="qbTypeSelect">
-                  <option value="">Any type</option>
-                  <option value="mcq">Multiple Choice</option>
-                  <option value="short_answer">Short Answer</option>
-                  <option value="long_answer">Long Answer</option>
-                </select>
-              </label>
+                <label class="field" for="qbTypeSelect">
+                  Question Type
+                  <select id="qbTypeSelect">
+                    <option value="">Any type</option>
+                    <option value="mcq">Multiple Choice</option>
+                    <option value="short_answer">Short Answer</option>
+                    <option value="long_answer">Long Answer</option>
+                  </select>
+                </label>
 
-              <button id="qbClearFiltersBtn" type="button" class="btn hidden">
-                Reset All Filters
-              </button>
-            </section>
+                <button id="qbClearFiltersBtn" type="button" class="btn hidden">
+                  Reset All Filters
+                </button>
+              </div>
+            </details>
+
+            <details id="exportPdfPanel" class="panel panel-collapsible" open>
+              <summary class="panel-toggle">
+                <span class="panel-toggle-title">
+                  <span class="panel-heading">Export Test PDF</span>
+                  <span id="exportSelectedCount" class="count-label">0 selected</span>
+                </span>
+                <span class="panel-chevron" aria-hidden="true">▾</span>
+              </summary>
+
+              <div class="panel-body col">
+                <div class="export-random-row">
+                  <label class="field export-count-field" for="randomCountInput">
+                    Random count
+                    <input id="randomCountInput" type="number" min="1" max="100" value="10" />
+                  </label>
+                  <button id="pickRandomBtn" type="button" class="btn">Pick Random</button>
+                </div>
+
+                <div class="actions">
+                  <button id="selectVisibleBtn" type="button" class="btn">Select Page</button>
+                  <button id="clearSelectedBtn" type="button" class="btn hidden">Clear</button>
+                </div>
+
+                <label class="field" for="exportTitleInput">
+                  Test Title *
+                  <input
+                    id="exportTitleInput"
+                    type="text"
+                    maxlength="120"
+                    placeholder="For example, AC &amp; EMI Test"
+                  />
+                </label>
+
+                <div class="export-meta-row">
+                  <label class="field" for="exportSubjectInput">
+                    Subject
+                    <input id="exportSubjectInput" type="text" maxlength="50" placeholder="Optional" />
+                  </label>
+                  <label class="field" for="exportGradeInput">
+                    Grade
+                    <input id="exportGradeInput" type="number" min="1" max="12" placeholder="1-12" />
+                  </label>
+                </div>
+
+                <label class="checkbox-field" for="exportShowAnswersInput">
+                  <input id="exportShowAnswersInput" type="checkbox" checked />
+                  <span>Include Answer Key</span>
+                </label>
+
+                <div id="exportErrorBanner" class="alert-error hidden" role="alert"></div>
+                <div id="exportSuccessBanner" class="notice-success export-success hidden" role="status">
+                  <span id="exportSuccessText">PDF generated.</span>
+                  <div id="exportLinkActions" class="actions hidden">
+                    <a
+                      id="exportPdfLink"
+                      class="btn primary"
+                      href="#"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >Open PDF</a>
+                    <button id="copyExportLinkBtn" type="button" class="btn">Copy Link</button>
+                  </div>
+                </div>
+
+                <button id="exportPdfBtn" type="button" class="btn primary" disabled>
+                  Export PDF
+                </button>
+              </div>
+            </details>
           </div>
 
           <!-- Right Column: Question List & Status Banners -->
@@ -287,7 +365,6 @@
                   <button id="qbToggleAnswersBtn" type="button" class="btn">
                     Show All Answers
                   </button>
-                  <button id="qbPrintBtn" type="button" class="btn">Print</button>
                   <button id="qbCopyBtn" type="button" class="btn">Copy All</button>
                   <button id="qbRefreshBtn" type="button" class="btn">Refresh</button>
                 </div>
@@ -327,6 +404,6 @@
       </div>
     </div>
 
-    <script src="/static/app.js?v=20"></script>
+    <script src="/static/app.js?v=23"></script>
   </body>
 </html>

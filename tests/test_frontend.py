@@ -53,11 +53,12 @@ class FrontendIntegrityTests(unittest.TestCase):
             "/chapters/content/{chapter_id}",
             "/questions/",
             "/questions/generate",
+            "/questions/export-pdf",
         ]
         for ep in expected_endpoints:
             self.assertIn(ep, route_paths)
 
-        for literal in ["/books/?", "/books/ingest", "/chapters/?", "/chapters/content/", "/questions/?", "/questions/generate"]:
+        for literal in ["/books/?", "/books/ingest", "/chapters/?", "/chapters/content/", "/questions/?", "/questions/generate", "/questions/export-pdf"]:
             self.assertIn(literal, self.js)
 
 

@@ -35,6 +35,16 @@ const state = {
   readerError: null,
   readerCopied: false,
   generationBatch: [],
+  selectedQuestions: {},
+  selectedOrder: [],
+  exportPickingRandom: false,
+  exportBusy: false,
+  exportError: null,
+  exportResultUrl: null,
+  exportCopiedLink: false,
+  exportTitleEdited: false,
+  exportSubjectEdited: false,
+  exportGradeEdited: false,
 };
 
 const el = {
@@ -66,6 +76,8 @@ const el = {
   uploadStepsList: document.getElementById('uploadStepsList'),
 
   bankView: document.getElementById('bankView'),
+  filtersPanel: document.getElementById('filtersPanel'),
+  filtersStatusBadge: document.getElementById('filtersStatusBadge'),
   qbBookSelect: document.getElementById('qbBookSelect'),
   qbChapterSelect: document.getElementById('qbChapterSelect'),
   readChapterBtn: document.getElementById('readChapterBtn'),
@@ -73,6 +85,24 @@ const el = {
   qbDifficultySelect: document.getElementById('qbDifficultySelect'),
   qbTypeSelect: document.getElementById('qbTypeSelect'),
   qbClearFiltersBtn: document.getElementById('qbClearFiltersBtn'),
+
+  exportPdfPanel: document.getElementById('exportPdfPanel'),
+  exportSelectedCount: document.getElementById('exportSelectedCount'),
+  randomCountInput: document.getElementById('randomCountInput'),
+  pickRandomBtn: document.getElementById('pickRandomBtn'),
+  selectVisibleBtn: document.getElementById('selectVisibleBtn'),
+  clearSelectedBtn: document.getElementById('clearSelectedBtn'),
+  exportTitleInput: document.getElementById('exportTitleInput'),
+  exportSubjectInput: document.getElementById('exportSubjectInput'),
+  exportGradeInput: document.getElementById('exportGradeInput'),
+  exportShowAnswersInput: document.getElementById('exportShowAnswersInput'),
+  exportErrorBanner: document.getElementById('exportErrorBanner'),
+  exportSuccessBanner: document.getElementById('exportSuccessBanner'),
+  exportSuccessText: document.getElementById('exportSuccessText'),
+  exportLinkActions: document.getElementById('exportLinkActions'),
+  exportPdfLink: document.getElementById('exportPdfLink'),
+  copyExportLinkBtn: document.getElementById('copyExportLinkBtn'),
+  exportPdfBtn: document.getElementById('exportPdfBtn'),
 
   booksErrorBanner: document.getElementById('booksErrorBanner'),
   uploadNoticeBanner: document.getElementById('uploadNoticeBanner'),
@@ -87,7 +117,6 @@ const el = {
   questionBankPanel: document.getElementById('questionBankPanel'),
   qbCountLabel: document.getElementById('qbCountLabel'),
   qbToggleAnswersBtn: document.getElementById('qbToggleAnswersBtn'),
-  qbPrintBtn: document.getElementById('qbPrintBtn'),
   qbCopyBtn: document.getElementById('qbCopyBtn'),
   qbRefreshBtn: document.getElementById('qbRefreshBtn'),
   questionSummaryBar: document.getElementById('questionSummaryBar'),
@@ -258,6 +287,65 @@ function getChapterNameById(chapterId) {
   return found ? found.name : `Chapter #${chapterId}`;
 }
 
+function getSelectedBook() {
+  if (!state.qbFilters.bookId) return null;
+  return state.books.find((b) => String(b.id) === String(state.qbFilters.bookId)) || null;
+}
+
+function getSelectedQuestionsList() {
+  return state.selectedOrder
+    .map((id) => state.selectedQuestions[id])
+    .filter(Boolean);
+}
+
+function setQuestionSelected(question, checked) {
+  if (!question || question.id == null) return;
+  const key = String(question.id);
+  if (checked) {
+    if (!state.selectedQuestions[key]) {
+      state.selectedOrder.push(key);
+    }
+    state.selectedQuestions[key] = question;
+  } else {
+    delete state.selectedQuestions[key];
+    state.selectedOrder = state.selectedOrder.filter((id) => id !== key);
+  }
+}
+
+function clearSelectedQuestions() {
+  state.selectedQuestions = {};
+  state.selectedOrder = [];
+}
+
+function shuffleArray(items) {
+  const arr = items.slice();
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function syncExportMetadataFromFilters() {
+  const book = getSelectedBook();
+  const chapter = getSelectedFilterChapter();
+
+  if (!state.exportTitleEdited) {
+    const defaultTitle = chapter
+      ? chapter.name
+      : book
+        ? book.name
+        : 'Practice Test';
+    el.exportTitleInput.value = defaultTitle;
+  }
+  if (!state.exportSubjectEdited) {
+    el.exportSubjectInput.value = book && book.subject ? book.subject : '';
+  }
+  if (!state.exportGradeEdited) {
+    el.exportGradeInput.value = book && book.grade != null ? String(book.grade) : '';
+  }
+}
+
 function getSelectedFilterChapter() {
   if (!state.qbFilters.bookId || !state.qbFilters.chapterId) return null;
   const chapters = state.chaptersByBook[Number(state.qbFilters.bookId)] || [];
@@ -373,6 +461,133 @@ async function fetchSavedQuestions() {
   } finally {
     state.bankLoading = false;
     renderBankView();
+  }
+}
+
+async function pickRandomQuestionsForExport() {
+  if (state.exportPickingRandom || state.exportBusy) return;
+  const requested = Math.max(1, Math.min(100, Number(el.randomCountInput.value) || 10));
+  el.randomCountInput.value = String(requested);
+
+  state.exportPickingRandom = true;
+  state.exportError = null;
+  state.exportResultUrl = null;
+  renderExportPanel();
+
+  try {
+    const pool = [];
+    const batchSize = 100;
+    for (let page = 1; page <= 5; page += 1) {
+      const query = new URLSearchParams({
+        page: String(page),
+        size: String(batchSize),
+      });
+      if (state.qbFilters.bookId) query.set('book_id', state.qbFilters.bookId);
+      if (state.qbFilters.chapterId) query.set('chapter_id', state.qbFilters.chapterId);
+      if (state.qbFilters.difficulty) query.set('difficulty', state.qbFilters.difficulty);
+      if (state.qbFilters.type) query.set('type', state.qbFilters.type);
+
+      const payload = await apiJson(`/questions/?${query.toString()}`);
+      const batch = Array.isArray(payload.data) ? payload.data : [];
+      pool.push(...batch);
+      if (batch.length < batchSize) break;
+    }
+
+    if (pool.length === 0) {
+      throw new Error('No questions match the current filters.');
+    }
+
+    const picked = shuffleArray(pool).slice(0, requested);
+    clearSelectedQuestions();
+    picked.forEach((q) => setQuestionSelected(q, true));
+    syncExportMetadataFromFilters();
+  } catch (err) {
+    state.exportError = err.message || 'Unable to pick random questions.';
+  } finally {
+    state.exportPickingRandom = false;
+    renderBankView();
+  }
+}
+
+async function triggerPdfDownload(url, title) {
+  if (!url) return;
+  const slug = String(title || 'test')
+    .trim()
+    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/^[.-]+|[.-]+$/g, '')
+    .toLowerCase();
+  const filename = `${slug || 'test'}.pdf`;
+
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+  } catch {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+}
+
+async function exportSelectedPdf() {
+  const selected = getSelectedQuestionsList();
+  if (selected.length === 0 || state.exportBusy) return;
+
+  const title = el.exportTitleInput.value.trim();
+  if (!title) {
+    state.exportError = 'Please enter a test title before exporting.';
+    renderExportPanel();
+    return;
+  }
+
+  const subject = el.exportSubjectInput.value.trim();
+  const gradeRaw = el.exportGradeInput.value.trim();
+  const grade = gradeRaw ? Number(gradeRaw) || gradeRaw : null;
+
+  state.exportBusy = true;
+  state.exportError = null;
+  state.exportResultUrl = null;
+  state.exportCopiedLink = false;
+  renderExportPanel();
+
+  try {
+    const payload = await apiJson('/questions/export-pdf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title,
+        grade,
+        subject: subject || null,
+        show_answers: Boolean(el.exportShowAnswersInput.checked),
+        questions: selected.map((q) => ({
+          type: q.type,
+          question: q.question,
+          answer: q.answer,
+        })),
+      }),
+    });
+    state.exportResultUrl = typeof payload.data === 'string' ? payload.data.trim() : '';
+    if (state.exportResultUrl) {
+      await triggerPdfDownload(state.exportResultUrl, title);
+    }
+  } catch (err) {
+    state.exportError = err.message || 'Failed to export PDF.';
+  } finally {
+    state.exportBusy = false;
+    renderExportPanel();
   }
 }
 
@@ -577,6 +792,7 @@ function renderFilters() {
   el.qbTypeSelect.value = state.qbFilters.type;
 
   el.qbClearFiltersBtn.classList.toggle('hidden', !hasActiveFilters());
+  el.filtersStatusBadge.classList.toggle('hidden', !hasActiveFilters());
 }
 
 function renderQuestionRowHtml(q, index) {
@@ -584,6 +800,7 @@ function renderQuestionRowHtml(q, index) {
   const diffClass = ['easy', 'medium', 'hard'].includes(diff) ? `diff-${diff}` : 'diff-medium';
   const label = q.id != null ? `Question #${q.id}` : `Question ${index + 1}`;
   const isOpen = Boolean(state.openAnswers[q.id]);
+  const isSelected = q.id != null && Boolean(state.selectedQuestions[String(q.id)]);
   const parsed = parseQuestionAndOptions(q.question, q.type);
   const chapterName = getChapterNameById(q.chapter_id);
 
@@ -594,12 +811,17 @@ function renderQuestionRowHtml(q, index) {
     : '';
 
   return `
-    <article class="row">
+    <article class="row ${isSelected ? 'row-selected' : ''}">
       <div class="q-meta">
         <strong class="q-num">${escapeHtml(label)}</strong>
         <span class="${diffClass}">${escapeHtml(formatDifficultyLabel(q.difficulty))}</span>
         <span>${escapeHtml(formatQuestionType(q.type))}</span>
         <span>Chapter: ${escapeHtml(chapterName)}</span>
+        ${
+          q.id != null
+            ? `<label class="q-select-label noprint"><input type="checkbox" class="q-select-checkbox" data-q-select="${q.id}" ${isSelected ? 'checked' : ''} /><span>Select</span></label>`
+            : ''
+        }
       </div>
       <div class="q-text">${formatProseHtml(parsed.stem)}</div>
       ${optionsHtml}
@@ -620,12 +842,53 @@ function renderQuestionRowHtml(q, index) {
   `;
 }
 
+function renderExportPanel() {
+  const selectedCount = getSelectedQuestionsList().length;
+  el.exportSelectedCount.textContent = `${selectedCount} selected`;
+  el.clearSelectedBtn.classList.toggle('hidden', selectedCount === 0);
+  el.selectVisibleBtn.disabled = state.bankLoading || state.bankItems.length === 0;
+
+  el.pickRandomBtn.disabled = state.exportPickingRandom || state.exportBusy;
+  el.pickRandomBtn.textContent = state.exportPickingRandom ? 'Picking…' : 'Pick Random';
+
+  el.exportPdfBtn.disabled = selectedCount === 0 || state.exportBusy || state.exportPickingRandom;
+  el.exportPdfBtn.textContent = state.exportBusy
+    ? 'Exporting…'
+    : selectedCount > 0
+      ? `Export PDF (${selectedCount})`
+      : 'Export PDF';
+
+  if (state.exportError) {
+    el.exportErrorBanner.textContent = state.exportError;
+    el.exportErrorBanner.classList.remove('hidden');
+  } else {
+    el.exportErrorBanner.classList.add('hidden');
+  }
+
+  if (state.exportResultUrl !== null) {
+    const hasUrl = Boolean(state.exportResultUrl);
+    el.exportSuccessText.textContent = hasUrl
+      ? 'Test PDF is ready on S3.'
+      : 'PDF generated (no S3 link returned yet).';
+    el.exportLinkActions.classList.toggle('hidden', !hasUrl);
+    if (hasUrl) {
+      el.exportPdfLink.href = state.exportResultUrl;
+      el.copyExportLinkBtn.textContent = state.exportCopiedLink ? 'Copied' : 'Copy Link';
+    }
+    el.exportSuccessBanner.classList.remove('hidden');
+  } else {
+    el.exportSuccessBanner.classList.add('hidden');
+  }
+}
+
 function renderBankView() {
   const isBank = state.view === 'bank';
   el.bankView.classList.toggle('hidden', !isBank);
   if (!isBank) return;
 
   renderFilters();
+  syncExportMetadataFromFilters();
+  renderExportPanel();
 
   if (state.booksError) {
     el.booksErrorBanner.textContent = state.booksError;
@@ -814,7 +1077,6 @@ function renderBankView() {
   }
 
   el.qbToggleAnswersBtn.classList.toggle('hidden', !hasItems);
-  el.qbPrintBtn.classList.toggle('hidden', !hasItems);
   el.qbCopyBtn.classList.toggle('hidden', !hasItems);
 
   const allOpen = hasItems && state.bankItems.every((q) => Boolean(state.openAnswers[q.id]));
@@ -986,10 +1248,6 @@ el.qbToggleAnswersBtn.addEventListener('click', () => {
   renderBankView();
 });
 
-el.qbPrintBtn.addEventListener('click', () => {
-  window.print();
-});
-
 el.qbCopyBtn.addEventListener('click', async () => {
   if (state.bankItems.length === 0) return;
   const ok = await copyText(formatQuestionsPlainText(state.bankItems));
@@ -1022,6 +1280,61 @@ el.questionBankList.addEventListener('click', (e) => {
   if (e.target.closest('[data-inline-generate]')) {
     const ch = getSelectedFilterChapter();
     if (ch) generateForChapter(ch);
+  }
+});
+
+el.questionBankList.addEventListener('change', (e) => {
+  const checkbox = e.target.closest('[data-q-select]');
+  if (!checkbox) return;
+  const id = checkbox.getAttribute('data-q-select');
+  const question = state.bankItems.find((q) => String(q.id) === String(id));
+  if (question) {
+    setQuestionSelected(question, checkbox.checked);
+    state.exportError = null;
+    state.exportResultUrl = null;
+    renderBankView();
+  }
+});
+
+el.exportTitleInput.addEventListener('input', () => {
+  state.exportTitleEdited = Boolean(el.exportTitleInput.value.trim());
+});
+
+el.exportSubjectInput.addEventListener('input', () => {
+  state.exportSubjectEdited = Boolean(el.exportSubjectInput.value.trim());
+});
+
+el.exportGradeInput.addEventListener('input', () => {
+  state.exportGradeEdited = Boolean(el.exportGradeInput.value.trim());
+});
+
+el.selectVisibleBtn.addEventListener('click', () => {
+  state.bankItems.forEach((q) => setQuestionSelected(q, true));
+  state.exportError = null;
+  state.exportResultUrl = null;
+  renderBankView();
+});
+
+el.clearSelectedBtn.addEventListener('click', () => {
+  clearSelectedQuestions();
+  state.exportError = null;
+  state.exportResultUrl = null;
+  renderBankView();
+});
+
+el.pickRandomBtn.addEventListener('click', pickRandomQuestionsForExport);
+el.exportPdfBtn.addEventListener('click', exportSelectedPdf);
+
+el.copyExportLinkBtn.addEventListener('click', async () => {
+  if (!state.exportResultUrl) return;
+  const ok = await copyText(state.exportResultUrl);
+  if (ok) {
+    state.exportCopiedLink = true;
+    renderExportPanel();
+    setTimeout(() => {
+      state.exportCopiedLink = false;
+      renderExportPanel();
+    }, 1800);
   }
 });
 
@@ -1227,6 +1540,12 @@ el.ingestForm.addEventListener('submit', async (e) => {
     renderUploadView();
   }
 });
+
+// Collapse sidebar panels by default on mobile so questions are immediately visible
+if (window.matchMedia && window.matchMedia('(max-width: 860px)').matches) {
+  el.filtersPanel.open = false;
+  el.exportPdfPanel.open = false;
+}
 
 // Initial load
 renderAll();

@@ -142,6 +142,37 @@ class ApiRoutesTests(unittest.IsolatedAsyncioTestCase):
         bad_body = await self.client.post("/questions/generate", json={})
         self.assertEqual(bad_body.status_code, 422)
 
+    async def test_post_questions_export_pdf_validates_payload_and_calls_generator(self):
+        payload = {
+            "title": "AC & EMI Test",
+            "grade": 12,
+            "subject": "Physics",
+            "questions": [
+                {
+                    "type": "mcq",
+                    "question": "Unit of flux?\nA. Weber\nB. Tesla",
+                    "answer": "A. Weber",
+                }
+            ],
+        }
+        with patch("app.routers.questions.pdf_generator.generate_pdf_for_test", return_value=b"%PDF-1.7-mock") as mock_pdf:
+            res = await self.client.post("/questions/export-pdf", json=payload)
+
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()["success"])
+        called_req = mock_pdf.call_args.args[0]
+        self.assertEqual(called_req.title, "AC & EMI Test")
+        self.assertEqual(called_req.questions[0].type, QuestionType.MCQ)
+
+        bad_type = await self.client.post(
+            "/questions/export-pdf",
+            json={
+                "title": "Bad",
+                "questions": [{"type": "essay", "question": "Q", "answer": "A"}],
+            },
+        )
+        self.assertEqual(bad_type.status_code, 422)
+
 
 if __name__ == "__main__":
     unittest.main()
