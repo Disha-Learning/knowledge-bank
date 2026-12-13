@@ -236,3 +236,13 @@ Run the test suite with `unittest` (no extra test packages required; PostgreSQL 
 # Verify frontend JavaScript syntax (requires Node.js)
 node --check static/app.js
 ```
+
+## 📜 License
+
+Copyright 2026 Disha Learning.
+
+Licensed under the **[PolyForm Noncommercial License 1.0.0](LICENSE)** (`PolyForm-Noncommercial-1.0.0`).
+
+- **Permitted:** Personal, non-commercial use, study, experimentation, and other uses permitted under the [license terms](LICENSE).
+- **Restricted:** Commercial use by companies or businesses is **not permitted** without a separate commercial license or written permission from Disha Learning.
+
