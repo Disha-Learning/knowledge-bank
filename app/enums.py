@@ -10,3 +10,8 @@ class QuestionDifficulty(str, Enum):
     EASY = "easy"
     MEDIUM = "medium"
     HARD = "hard"
+
+
+class ContentType(str, Enum):
+    PDF = "application/pdf"
+    PNG = "image/png"

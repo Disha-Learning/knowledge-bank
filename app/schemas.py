@@ -38,6 +38,30 @@ class IngestBookRequest(BaseModel):
     name: str
     subject: str | None = None
     grade: int | None = None
+
+
+class TocChapter(BaseModel):
+    title: str
+    start_page: int
+    end_page: int
+
+
+class BookTocExtraction(BaseModel):
+    toc_found: bool
+    chapters: list[TocChapter]
+
+
+class ExtractedFigure(BaseModel):
+    id: str
+    page_number: int
+    caption: str
+    description: str
+    bbox_2d: list[int]
+
+
+class ExtractedChapterChunk(BaseModel):
+    content: str
+    figures: list[ExtractedFigure]
     
     
 ### chapters

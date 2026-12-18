@@ -1,7 +1,7 @@
 import io
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException, UploadFile
 
@@ -106,17 +106,18 @@ class BooksServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_ingest_book_persists_book_chapters_and_strips_nul_bytes(self):
         session = FakeAsyncSession()
         pdf_upload = UploadFile(filename="science.pdf", file=io.BytesIO(b"%PDF-1.4\n..."))
-        fake_doc = SimpleNamespace()
-        fake_pages = [{"text": "# Ch 1\nBody"}]
-        toc = [("Ch\x00 1", 0)]
-        book_map = [("Ch\x00 1", "Water boils at 100\x00 C.")]
+        fake_doc = MagicMock()
+        fake_doc.__len__.return_value = 4
+        toc = [("Ch 1", 0)]
+        book_map = [("Ch\x00 1", "Water boils at $100^{\\circ}\\text{C}$\x00.")]
 
         with (
-            patch("app.services.books_service.fitz.open", return_value=fake_doc),
+            patch("app.services.books_service.pymupdf.open", return_value=fake_doc),
             patch("app.services.books_service.validate_pdf") as mock_validate,
-            patch("app.services.books_service.pymupdf4llm.to_markdown", return_value=fake_pages),
-            patch("app.services.books_service.get_chapter_list", return_value=toc),
-            patch("app.services.books_service.get_chapter_content", return_value=book_map),
+            patch(
+                "app.services.books_service.parse_pdf_with_ai",
+                new=AsyncMock(return_value=(toc, book_map)),
+            ) as mock_parse,
             patch("app.services.books_service.AsyncSessionLocal", return_value=session),
         ):
             res = await books_service.ingest_book(
@@ -124,7 +125,9 @@ class BooksServiceTests(unittest.IsolatedAsyncioTestCase):
                 IngestBookRequest(name="Science 8", subject="Science", grade=8),
             )
 
-        mock_validate.assert_called_once()
+        self.assertEqual(mock_validate.call_count, 2)
+        mock_parse.assert_awaited_once()
+        fake_doc.close.assert_called_once()
         self.assertTrue(res.success)
         self.assertEqual(res.data, toc)
         self.assertTrue(session.committed)
@@ -134,7 +137,7 @@ class BooksServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((book_row.name, book_row.subject, book_row.grade), ("Science 8", "Science", 8))
         self.assertIsInstance(chapter_row, Chapter)
         self.assertEqual(chapter_row.name, "Ch 1")
-        self.assertEqual(chapter_row.content, "Water boils at 100 C.")
+        self.assertEqual(chapter_row.content, "Water boils at $100^{\\circ}\\text{C}$.")
 
     async def test_get_books_applies_filters_and_pagination(self):
         books = [Book(id=2, name="Science", subject="Science", grade=8)]
